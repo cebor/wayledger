@@ -71,6 +71,9 @@ When the user asks about their character or leveling (e.g. "where should I level
   Design around this; don't try to work around it.
 - The **format of `WayledgerDB` is defined only in `docs/data-contract.md`**.
   Any change goes there first, with a `schemaVersion` bump.
+- **Store character state, not static game data.** If Wowhead can reproduce a value from an ID (quest giver,
+  rewards, NPC locations, item stats), store the ID only. Short display names next to an ID (quest titles, talent
+  names) are fine so `data/` stays readable offline.
 
 ### Syncer (`syncer/`)
 - **Treat the WoW folder as read-only.** Never write to or delete anything in `WTF/` or `Interface/`.
@@ -85,7 +88,7 @@ When the user asks about their character or leveling (e.g. "where should I level
 ### Out of scope (for now)
 - The leveling strategy itself. Agents derive it from `data/`, and the repo only provides the data.
 - Network access of any kind (Battle.net API, uploads). If it is ever needed, it is a separate decision.
-- Quest databases (QuestieDB etc.). Clarify their license before using them.
+- Quest databases (QuestieDB etc.) and caches of Wowhead data. Clarify the license before using a quest database.
 
 ## Licenses and third-party code
 - The project is **MIT**.
