@@ -17,3 +17,5 @@
 | 2026-11-29 | Character folders in `data/characters/` are named `First-Last_<last GUID part>`, fixed on the first sync | Readable and unique; stable across renames via `index.json` |
 | 2026-11-29 | The syncer derives simple figures (sessions, XP/h, XP per zone and level, quests, deaths) | Data preparation, not strategy; agents don't have to recompute them |
 | 2026-11-29 | Probe support (schemaVersion 0) removed from the syncer; it reads schemaVersion 2 only | Probe data no longer exists; the contract keeps the v0 section as documentation |
+| 2026-11-29 | MCP server deferred | Users clone the repo and run Claude Code in it; `AGENTS.md` tells agents to run `wayledger sync` and read `data/` |
+| 2026-11-29 | Commit messages: no subject prefixes; metadata in git trailers (`Component:`, `Schema-Version:`, `Data-Format:`, `Fixes:`, `Refs:`, `Co-authored-by:`) | Readable subjects; trailers are machine-readable via `git log --format='%(trailers)'` |

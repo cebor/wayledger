@@ -8,13 +8,27 @@ two parts with a clear boundary between them:
  WoW Forever client (Windows)                 WSL / Linux
 ┌──────────────────────────┐     file     ┌──────────────────────────┐      ┌──────────────┐
 │ addon/Wayledger  (Lua)   │ ──────────▶  │ syncer/  (Python)        │ ───▶ │ data/        │ ──▶ agents
-│ collects data, writes    │ SavedVars    │ reads SavedVariables,    │      │ JSON + .md   │     (later also
-│ WayledgerDB              │ (.lua)       │ validates, normalizes    │      │ (gitignored) │      via MCP)
+│ collects data, writes    │ SavedVars    │ reads SavedVariables,    │      │ JSON + .md   │     (running in
+│ WayledgerDB              │ (.lua)       │ validates, normalizes    │      │ (gitignored) │      this repo)
 └──────────────────────────┘              └──────────────────────────┘      └──────────────┘
 ```
 
 Status: **Working pipeline.** Addon 0.2.1 writes data contract v2; the syncer validates it and exports `data/`.
 If a change would cross one of the boundaries described here, clarify it with the user first.
+
+## Using the character data
+When the user asks about their character or leveling (e.g. "where should I level next?"):
+1. Run `cd syncer && uv run wayledger sync` to get fresh data. If it fails because `wayledger.toml` is missing,
+   help the user set it up (see README). If the data looks stale, remind the user that WoW only saves on `/reload`,
+   logout or exit.
+2. Read `data/index.json`, then `data/characters/<directory>/summary.md`. For exact values use `character.json`
+   (snapshot, completed quest IDs, stats) and `events.json` (full event history). Format: `docs/data-output.md`.
+3. Never read the WoW folder directly, and never write to `data/` by hand.
+4. An absent field means unknown. Say so instead of guessing. Check `capturedAt` before relying on a value, and
+   mention unavailable sections or warnings if they matter for the answer.
+5. `xpExact = false` marks XP figures that are a lower bound. Play time includes idle time inside a session.
+6. Game knowledge beyond the data (quest locations, drop rates, zone level ranges) comes from you, not from the repo.
+   Say when you are unsure.
 
 ## Language and communication
 - Talk to the user in **German**. Code, identifiers, commit messages and code comments are in **English**.
@@ -24,7 +38,7 @@ If a change would cross one of the boundaries described here, clarify it with th
 | Path | Contents |
 |---|---|
 | `addon/Wayledger/` | The WoW addon: exactly what gets copied to `Interface/AddOns/Wayledger/` |
-| `syncer/` | Python package `wayledger`: CLI (`wayledger …`), later the MCP server |
+| `syncer/` | Python package `wayledger`: parser, model, stats, export and the CLI (`wayledger …`) |
 | `docs/data-contract.md` | **Contract** between addon and syncer (format of `WayledgerDB`) |
 | `docs/data-output.md` | Format of `data/` (what agents read) |
 | `docs/decisions.md` | Decision log |
@@ -55,8 +69,8 @@ If a change would cross one of the boundaries described here, clarify it with th
 - **SavedVariables are untrusted input.** Parse them; never execute them as Lua code.
 - Agents read `data/`, never the WoW folder directly.
 - The core (`wayledger` library: parsing, model, export) is independent of how it is invoked.
-  The CLI is a thin wrapper around it. A **later MCP server** will sit as a second thin wrapper on the same core.
-  Keep that in mind now, but don't build it yet.
+  The CLI is a thin wrapper around it. An MCP server is deferred (agents run inside this repo and use the CLI);
+  if it comes, it is a second thin wrapper on the same core.
 - Python ≥ 3.12, managed with `uv`. Tooling: `ruff` (lint/format), `pytest`.
 
 ### Out of scope (for now)
@@ -101,3 +115,6 @@ In-game: `/reload`, `/dump <expr>`, `/console scriptErrors 1`, BugSack/BugGrabbe
 
 ## Git
 - Only commit or push when the user asks. Use small, focused commits.
+- Commit messages follow [CONTRIBUTING.md](CONTRIBUTING.md): imperative subject **without prefixes** (no `feat:`,
+  no `[addon]`), a body that explains why, and git trailers at the end (`Component:` always; `Schema-Version:`,
+  `Data-Format:`, `Fixes:`, `Refs:`, `Co-authored-by:` as needed).
