@@ -1,0 +1,14 @@
+# Decisions
+
+| Date | Decision | Reason |
+|---|---|---|
+| 2026-11-29 | Name: **Wayledger** | No WoW addon found with this name in a web search |
+| 2026-11-29 | Build our own addon instead of using HammerLink | HammerLink lacks XP, zone, Forever talents and a snapshot on disk |
+| 2026-11-29 | Target client: WoW Forever only | Focus |
+| 2026-11-29 | Syncer: Python, CLI first; MCP later as a thin layer over the same core | Simple start, extensible |
+| 2026-11-29 | License: MIT; no HammerLink code (GPL), ideas only | License compatibility |
+| 2026-11-29 | Storage format: plain Lua tables in SavedVariables; the syncer has its own safe Lua-table parser | Readable in-game with `/dump`, no JSON encoder needed in the addon |
+| 2026-11-29 | Probe first: fields are fixed only after a probe run in Forever; `schemaVersion = 0` marks the probe phase | Don't define a format the client can't deliver |
+| 2026-11-29 | Character key: player GUID (`UnitGUID("player")`, e.g. `Player-0000-00000001`); first and last name are plain fields | Forever has no realms; `UnitName` returns (first name, last name) and `GetRealmName()` returns `""`. The GUID survives renames |
+| 2026-11-29 | No played time in schema v1 | `RequestTimePlayed()` prints to the chat; active time can be derived from the event log |
+| 2026-11-29 | Data contract schemaVersion 1 agreed (snapshot sections, completedQuests, event log ring buffer of 5000) | Based on two probe runs in Forever; see `docs/data-contract.md` |
