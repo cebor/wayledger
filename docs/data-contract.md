@@ -3,9 +3,10 @@
 This document is the only source of truth for the format the addon writes and the syncer reads.
 Any change starts here and comes with a `schemaVersion` bump.
 
-Status: **schemaVersion 1 is agreed (2026-11-29), not implemented yet.** schemaVersion 0 (probe) is what addon 0.0.3
-writes today.
-The fields of v1 are based on two probe runs in Forever (client 1.60.1, build 71139) and on the
+Status: **schemaVersion 2 is agreed (2026-11-29) and written by addon 0.2.0–0.2.1.** schemaVersion 1 was written by addon
+0.1.0 and is migrated on load (see "Changes from schemaVersion 1"). schemaVersion 0 (probe) was written by
+addon 0.0.2–0.0.3. The syncer still reads only schemaVersion 0.
+The fields are based on two probe runs and one test round in Forever (client 1.60.1, build 71139) and on the
 [ForeverAPI](https://github.com/zmarotrix/ForeverAPI) reference (read only, nothing copied).
 
 All examples below use synthetic data.
@@ -27,14 +28,17 @@ All examples below use synthetic data.
   `(firstName, lastName)`. `GetRealmName()` returns `""`. Never derive keys or labels from realm APIs.
 - Nothing is collected in combat (`InCombatLockdown()`); pending updates run after combat ends. None of the APIs below
   return secret values in combat according to ForeverAPI, but staying out of combat keeps the game smooth.
+- **`mapID` is zone level or finer.** Right after login `C_Map.GetBestMapForUnit` can return the continent until the
+  position is known. Maps with `mapType` below `Zone` (3: Cosmic, World, Continent) count as unknown, so `mapID` and
+  the map fields are absent. This applies to `location` and to every event log entry.
 
-## schemaVersion 1
+## schemaVersion 2
 
 ### Envelope
 ```lua
 WayledgerDB = {
-  schemaVersion = 1,
-  addonVersion = "0.1.0",
+  schemaVersion = 2,
+  addonVersion = "0.2.1",
   client = { version = "1.60.1", build = "71139", buildDate = "...", tocVersion = 16001 },
   characters = {
     ["Player-0000-00000001"] = {          -- UnitGUID("player")
@@ -143,7 +147,9 @@ talents = {
 
 #### `professions`
 From `GetProfessions()` and `GetProfessionInfo(index)`:
-`{ slot = "primary1" | "primary2" | "archaeology" | "fishing" | "cooking", name, skillLine, skillLevel, maxSkillLevel, skillModifier }`.
+`{ slot = "primary1" | "primary2" | "firstAid" | "fishing" | "cooking", name, skillLine, skillLevel, maxSkillLevel, skillModifier }`.
+The slots follow the return order of `GetProfessions()`. Its third value is Archaeology in Retail but First Aid in
+Forever, hence `firstAid`. Empty slots are left out.
 `C_TradeSkillUI.GetProfessionInfoBySkillLineID` returned 0 for skill levels in the probe and is not used.
 
 #### `skills`
@@ -171,7 +177,7 @@ eventLog = {
     { t = 1764401200, type = "zone", mapID = 1411, zone = "Durotar", level = 46, xp = 21000 },
     { t = 1764402000, type = "level_up", level = 47, xp = 0 },
     { t = 1764402100, type = "death", mapID = 1411, level = 47, xp = 300 },
-    { t = 1764403000, type = "session_end", level = 47, xp = 2100 },
+    { t = 1764403000, type = "session_end", level = 47, xp = 2100, mapID = 1411, fromSnapshot = { "progress", "location" } },
   },
 }
 ```
@@ -180,6 +186,16 @@ eventLog = {
 - `quest_turned_in` from `QUEST_TURNED_IN (questID, xpReward, moneyReward)`; `quest_accepted` from `QUEST_ACCEPTED`;
   `zone` from `ZONE_CHANGED_NEW_AREA`; `level_up` from `PLAYER_LEVEL_UP`; `death` from `PLAYER_DEAD`;
   `session_start` on `PLAYER_ENTERING_WORLD` (login or reload), `session_end` on `PLAYER_LOGOUT`.
+- `session_end` on a real logout or a disconnect: the client is already tearing down and reports `UnitXP() == 0`
+  and no map (seen on every logout to character select; a `/reload` still delivers real values). Level and XP never go
+  down, so values below the `progress` snapshot are not trusted, and without a map the position is unknown. Then the
+  snapshot is not overwritten, and `session_end` takes `level`/`xp` from `snapshot.progress` and `mapID` from
+  `snapshot.location` instead. These values are at most a few seconds old (debounced updates). The entry lists them in
+  `fromSnapshot = { "progress", "location" }` (only the parts that were taken over). If the snapshot has no value
+  either, the field is absent.
+- A `death` entry can follow right after `session_start` if the character died while disconnected (seen in the
+  test round). It is a real death and is kept.
+- `level`, `xp`: the values when the event fired. For `quest_turned_in` that is before the reward was added.
 - Capacity: 5000 entries. When full, the oldest 500 are removed at once and added to `dropped`.
   That is roughly 100+ hours of play at typical rates.
 
@@ -196,7 +212,7 @@ WoW writes SavedVariables only on `/reload`, logout or exit, so the addon keeps 
 | `BAG_UPDATE_DELAYED` | `bags` (debounced) |
 | `TRAIT_CONFIG_UPDATED`, `PLAYER_TALENT_UPDATE`, `PLAYER_SPECIALIZATION_CHANGED` | `talents` |
 | `SKILL_LINES_CHANGED` | `professions`, `skills` |
-| `PLAYER_LOGOUT` | `location`, `progress` (cheap calls only; nothing deferred is possible here) |
+| `PLAYER_LOGOUT` | `location`, `progress` (cheap calls only; nothing deferred is possible here; skipped if the values are not plausible, see `eventLog`) |
 
 Debounced updates wait 2 seconds after the last event. Anything that arrives in combat waits until
 `PLAYER_REGEN_ENABLED`.
@@ -204,9 +220,19 @@ Debounced updates wait 2 seconds after the last event. Anything that arrives in 
 ### Slash commands
 `/wl status` (what was captured when), `/wl snapshot` (collect everything now). `/wl probe` is removed.
 
-### Migration from schemaVersion 0
-On load, if `schemaVersion` is 0 or missing, the addon drops `probe` and starts with an empty `characters` table.
-Probe data is not converted.
+### Migration
+On load, the addon upgrades older data one version at a time:
+- **1 → 2:** in `snapshot.professions.list`, `slot = "archaeology"` becomes `"firstAid"`. Everything else is kept.
+- **0 or missing:** the addon drops `probe` and starts with an empty `characters` table. Probe data is not converted.
+- Newer or unknown versions, or a migration that fails, reset `WayledgerDB` (with a chat message).
+
+### Changes from schemaVersion 1
+- `professions`: slot `archaeology` renamed to `firstAid`.
+- `mapID` (in `location` and the event log) is absent instead of a continent ID while the position is not known.
+  Format-compatible, but documented with this version.
+- `session_end` after a logout or disconnect takes implausible `level`/`xp`/`mapID` from the snapshot and marks them in
+  the new optional field `fromSnapshot` (added in addon 0.2.1 without a version bump: optional, and v2 was not
+  released yet).
 
 ### Notes
 - PvE/PvP realm type: no API found yet. The field stays absent until we find one (agreed 2026-11-29).

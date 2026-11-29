@@ -12,3 +12,4 @@
 | 2026-11-29 | Character key: player GUID (`UnitGUID("player")`, e.g. `Player-0000-00000001`); first and last name are plain fields | Forever has no realms; `UnitName` returns (first name, last name) and `GetRealmName()` returns `""`. The GUID survives renames |
 | 2026-11-29 | No played time in schema v1 | `RequestTimePlayed()` prints to the chat; active time can be derived from the event log |
 | 2026-11-29 | Data contract schemaVersion 1 agreed (snapshot sections, completedQuests, event log ring buffer of 5000) | Based on two probe runs in Forever; see `docs/data-contract.md` |
+| 2026-11-29 | Data contract schemaVersion 2: profession slot `firstAid` instead of `archaeology`; coarse maps (continent and above) count as unknown; implausible values in `session_end` (real logout or disconnect) are taken from the snapshot and marked with `fromSnapshot` | Findings from the first test round with addon 0.1.0; v1 data is migrated, not reset |
