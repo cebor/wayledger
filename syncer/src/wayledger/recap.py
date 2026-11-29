@@ -129,9 +129,18 @@ def _plural(n: int, word: str) -> str:
 def _timeline(r: DayRecap) -> list[str]:
     lines = []
     last_zone: Any = None
+    here: str | None = None  # name of the zone the character is in, if known
     names: dict[Any, str] = r.map_names  # mapID may be absent (None)
     for e in r.entries:
         kind = e["type"]
+        # Instances log a zone name without a mapID; keep that name until a mapID says otherwise.
+        if kind == "zone" and e.get("mapID") not in COARSE_MAP_IDS:
+            here = e.get("zone") or names.get(e.get("mapID"))
+        elif "mapID" in e:
+            here = None if e["mapID"] in COARSE_MAP_IDS else names.get(e["mapID"])
+        elif kind == "session_start":
+            here = None
+
         if kind == "zone":
             map_id = e.get("mapID")
             if map_id in COARSE_MAP_IDS or (map_id is not None and map_id == last_zone):
@@ -139,9 +148,9 @@ def _timeline(r: DayRecap) -> list[str]:
             last_zone = map_id
             text = f"zone: {e.get('zone') or names.get(map_id) or f'map {map_id}'}"
         elif kind == "quest_accepted":
-            text = f"quest accepted: {_num(e.get('questID'))}"
+            text = f"quest accepted: {e.get('questID', '?')}"
         elif kind == "quest_turned_in":
-            text = f"quest turned in: {_num(e.get('questID'))}"
+            text = f"quest turned in: {e.get('questID', '?')}"
             parts = []
             if "xpReward" in e:
                 parts.append(f"+{_num(e['xpReward'])} XP")
@@ -152,9 +161,7 @@ def _timeline(r: DayRecap) -> list[str]:
         elif kind == "level_up":
             text = f"level up: {_level(e.get('level'))}"
         elif kind == "death":
-            map_id = e.get("mapID")
-            zone = None if map_id in COARSE_MAP_IDS else names.get(map_id)
-            text = f"died in {zone or 'unknown zone'} (level {_level(e.get('level'))})"
+            text = f"died in {here or 'unknown zone'} (level {_level(e.get('level'))})"
         else:
             continue
         lines.append(f"- {_clock(e['t'])} {text}")

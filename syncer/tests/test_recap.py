@@ -1,3 +1,4 @@
+import json
 import time
 from datetime import date
 from pathlib import Path
@@ -5,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from wayledger.cli import main
-from wayledger.recap import build_day
+from wayledger.recap import build_day, render_day
 from wayledger.stats import compute
 
 FIXTURE = Path(__file__).parent / "fixtures" / "Wayledger.lua"
@@ -106,3 +107,24 @@ def test_cli_recap(tmp_path, capsys):
 
     assert main(["recap", "--data", str(tmp_path / "nope")]) == 1
     assert "run `wayledger sync` first" in capsys.readouterr().err
+
+
+def test_timeline_quest_ids_and_instance_deaths(tmp_path):
+    char = tmp_path / "characters" / "X_1"
+    char.mkdir(parents=True)
+    (tmp_path / "index.json").write_text(
+        json.dumps({"characters": {"g": {"directory": "X_1", "name": "X"}}})
+    )
+    entries = [
+        _e(M + 60, "session_start", 46, 0, mapID=1446),
+        _e(M + 120, "quest_turned_in", 46, 0, questID=82084, xpReward=4017),
+        _e(M + 180, "zone", 46, 4017, zone="Zul'Farrak"),  # instance: no mapID
+        _e(M + 240, "death", 46, 4017),
+        _e(M + 300, "zone", 46, 4017, mapID=1446, zone="Tanaris"),
+        _e(M + 360, "death", 46, 4017),
+    ]
+    (char / "events.json").write_text(json.dumps({"entries": entries}))
+    out = render_day(tmp_path, date(2025, 11, 29))
+    assert "quest turned in: 82084 (+4 017 XP)" in out
+    assert "00:04 died in Zul'Farrak (level 46)" in out
+    assert "00:06 died in Tanaris (level 46)" in out
