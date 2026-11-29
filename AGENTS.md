@@ -31,7 +31,7 @@ When the user asks about their character or leveling (e.g. "where should I level
    Say when you are unsure.
 
 ## Language and communication
-- Talk to the user in **German**. Code, identifiers, commit messages and code comments are in **English**.
+- Talk to the user in **their language** (the language they write in). Code, identifiers, commit messages, code comments and docs are in **English**.
 - Agree on decisions with the user before implementing them. Record agreed decisions in `docs/decisions.md`.
 
 ## Repo layout
