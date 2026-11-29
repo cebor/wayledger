@@ -38,6 +38,8 @@ When the user asks about their character or leveling (e.g. "where should I level
    - **Use the full page only for what the tooltip lacks** (start/end NPC, rewards, prerequisites):
      `https://www.wowhead.com/forever/quest=<questID>` (`npc=`, `item=`, `zone=` the same way). Automated requests
      often get an AWS WAF challenge (HTTP 202) or a 403. Don't try to bypass it; say the detail is unavailable.
+8. For a recap of one day ("what did I do yesterday?"), run `cd syncer && uv run wayledger recap --date YYYY-MM-DD`
+   after `sync` and base the answer on its output. It lists quest IDs only; get the names from Wowhead (rule 7).
 
 ## Language and communication
 - Talk to the user in **their language** (the language they write in). Code, identifiers, commit messages, code comments and docs are in **English**.
@@ -113,6 +115,7 @@ uv run pytest
 uv run wayledger --help
 uv run wayledger inspect                  # show what the SavedVariables contain
 uv run wayledger sync                     # write data/ (format: docs/data-output.md)
+uv run wayledger recap [--date YYYY-MM-DD]  # one day of play from data/ (writes nothing)
 uv run wayledger deploy [--dry-run]       # copy addon/Wayledger to Interface/AddOns/Wayledger
 ```
 In-game: `/reload`, `/dump <expr>`, `/console scriptErrors 1`, BugSack/BugGrabber.

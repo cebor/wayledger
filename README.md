@@ -120,6 +120,7 @@ The agent runs `wayledger sync` itself when it needs fresh data. It reads `data/
 | Command | What it does |
 |---|---|
 | `uv run wayledger sync` | Read the SavedVariables, validate, merge the event archive, write `data/` |
+| `uv run wayledger recap [--date YYYY-MM-DD]` | Recap of one day (default today) from `data/`; writes nothing |
 | `uv run wayledger inspect [--json]` | Show what the SavedVariables contain; writes nothing |
 | `uv run wayledger deploy [--dry-run]` | Copy the addon into `Interface/AddOns/Wayledger/`; tells you if `/reload` is enough |
 

@@ -1,0 +1,108 @@
+import time
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from wayledger.cli import main
+from wayledger.recap import build_day
+from wayledger.stats import compute
+
+FIXTURE = Path(__file__).parent / "fixtures" / "Wayledger.lua"
+M = 1764374400  # 2025-11-29 00:00 UTC
+
+
+@pytest.fixture(autouse=True)
+def utc(monkeypatch):
+    monkeypatch.setenv("TZ", "UTC")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def _e(t, kind, level=None, xp=None, **extra):
+    e = {"t": t, "type": kind, **extra}
+    if level is not None:
+        e["level"], e["xp"] = level, xp
+    return e
+
+
+def _over_midnight():
+    return [
+        _e(M - 3600, "session_start", 5, 0, mapID=1411),
+        _e(M - 600, "progress", 5, 500, mapID=1411),
+        _e(M + 300, "progress", 5, 800, mapID=1411),
+        _e(M + 900, "quest_turned_in", 5, 900, questID=42, xpReward=100, moneyReward=50),
+        _e(M + 3600, "session_end", 5, 1000, mapID=1411),
+    ]
+
+
+def test_session_over_midnight_is_split():
+    ev = _over_midnight()
+    names = {1411: "Durotar"}
+    today = build_day(ev, {}, names, date(2025, 11, 29), "X")
+    assert today is not None
+    t = today.stats["totals"]
+    assert (t["activeTimeSec"], t["xp"], t["questsTurnedIn"]) == (3600, 500, 1)
+    assert today.stats["sessions"][0]["start"] == M
+    assert today.from_previous_day is True and today.into_next_day is False
+    assert [(z["mapID"], z["timeSec"]) for z in today.stats["zones"]] == [(1411, 3600)]
+
+    before = build_day(ev, {}, names, date(2025, 11, 28), "X")
+    assert before is not None
+    b = before.stats["totals"]
+    assert (b["activeTimeSec"], b["xp"]) == (3600, 500)
+    assert before.into_next_day is True and before.from_previous_day is False
+
+    whole = compute(ev)["totals"]
+    assert (whole["xp"], whole["activeTimeSec"]) == (1000, 7200)
+    assert t["xp"] + b["xp"] == whole["xp"]
+    assert t["activeTimeSec"] + b["activeTimeSec"] == whole["activeTimeSec"]
+    assert not any("dayBoundary" in e for e in ev)
+
+
+def test_day_without_activity():
+    assert build_day(_over_midnight(), {}, {}, date(2025, 11, 30), "X") is None
+
+
+def test_session_ended_before_midnight():
+    ev = [
+        _e(M - 3600, "session_start", 5, 0),
+        _e(M - 60, "session_end", 5, 100),
+        _e(M + 60, "session_start", 5, 100),
+        _e(M + 660, "session_end", 5, 200),
+    ]
+    r = build_day(ev, {}, {}, date(2025, 11, 29), "X")
+    assert r is not None
+    assert r.from_previous_day is False
+    assert r.stats["totals"]["activeTimeSec"] == 600
+
+
+def test_cli_recap(tmp_path, capsys):
+    config = tmp_path / "wayledger.toml"
+    config.write_text(f'[wow]\nroot = "{tmp_path / "wow"}"\naccount = "ACC"\n')
+    assert main(["sync", "--file", str(FIXTURE), "--config", str(config)]) == 0
+    capsys.readouterr()
+
+    assert main(["recap", "--config", str(config), "--date", "2025-11-29"]) == 0
+    out = capsys.readouterr().out
+    for expected in (
+        "# Recap 2025-11-29",
+        "## Testchar Example",
+        "- Played 1h 26m in 1 session",
+        "Level 11→12",
+        "XP ≥ 3 100",
+        "quest turned in: 800 (+700 XP, 0g 15s 0c)",
+        "quest accepted: 801",
+        "07:26 level up: 12",
+        "08:13 died in Durotar (level 12)",
+    ):
+        assert expected in out
+    assert out.count("zone: Durotar") == 1
+
+    assert main(["recap", "--config", str(config), "--date", "2025-11-30"]) == 0
+    assert "No logged activity on 2025-11-30." in capsys.readouterr().out
+
+    assert main(["recap", "--data", str(tmp_path / "nope")]) == 1
+    assert "run `wayledger sync` first" in capsys.readouterr().err

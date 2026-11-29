@@ -6,9 +6,10 @@ import argparse
 import json
 import sys
 from dataclasses import asdict
+from datetime import date
 from pathlib import Path
 
-from wayledger import deploy, export, savedvars
+from wayledger import deploy, export, recap, savedvars
 from wayledger.config import Config, ConfigError, load_config
 from wayledger.model import Character, Database, UnsupportedSchemaError, iso, normalize
 
@@ -112,6 +113,23 @@ def _cmd_sync(args: argparse.Namespace) -> int:
     return 0
 
 
+def _parse_date(text: str) -> date:
+    try:
+        return date.fromisoformat(text)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(f"expected YYYY-MM-DD, got {text!r}") from e
+
+
+def _cmd_recap(args: argparse.Namespace) -> int:
+    data_dir = args.data or _config(args).output_dir
+    try:
+        text = recap.render_day(data_dir, args.date or date.today())
+    except (recap.RecapError, export.ExportError, OSError) as e:
+        raise CliError(str(e)) from e
+    print(text, end="")
+    return 0
+
+
 def format_plan(plan: deploy.DeployPlan, *, dry_run: bool) -> str:
     lines = [f"{plan.source} -> {plan.target}"]
     if plan.create_target:
@@ -164,6 +182,18 @@ def build_parser() -> argparse.ArgumentParser:
     sync.add_argument("--config", type=Path, help="path to wayledger.toml")
     sync.add_argument("--output", type=Path, help="output folder (default: [output] dir)")
     sync.set_defaults(func=_cmd_sync)
+
+    rec = sub.add_parser(
+        "recap", help="summarize one day of play from data/ (run sync first; writes nothing)"
+    )
+    rec.add_argument(
+        "--date", type=_parse_date, help="day in local time, YYYY-MM-DD (default: today)"
+    )
+    rec.add_argument("--config", type=Path, help="path to wayledger.toml")
+    rec.add_argument(
+        "--data", type=Path, help="data folder written by sync (default: [output] dir)"
+    )
+    rec.set_defaults(func=_cmd_recap)
 
     inspect = sub.add_parser(
         "inspect", help="show what the SavedVariables contain (writes nothing)"

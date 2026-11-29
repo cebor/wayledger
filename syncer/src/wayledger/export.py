@@ -70,7 +70,7 @@ def _write_json(path: Path, data: Any) -> None:
     write_atomic(path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
 
-def _read_json(path: Path) -> Any:
+def read_json(path: Path) -> Any:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -90,7 +90,7 @@ def directory_name(char: Character) -> str:
     return f"{name}_{suffix}" if name else suffix
 
 
-_DIR_RE = re.compile(r"^[^/\\:.][^/\\:]*$")
+DIR_RE = re.compile(r"^[^/\\:.][^/\\:]*$")
 
 
 def _event_key(entry: dict[str, Any]) -> str:
@@ -121,8 +121,8 @@ def merge_events(
     return merged, len(added)
 
 
-def _load_archive(path: Path) -> dict[str, Any]:
-    data = _read_json(path)
+def load_archive(path: Path) -> dict[str, Any]:
+    data = read_json(path)
     if data is None:
         return {"entries": [], "xpMaxByLevel": {}, "mapNames": {}, "addonDropped": 0}
     if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
@@ -153,7 +153,7 @@ def _load_archive(path: Path) -> dict[str, Any]:
 def _export_character(
     char: Character, db: Database, directory: Path, synced_at: int
 ) -> CharacterResult:
-    archive = _load_archive(directory / "events.json")
+    archive = load_archive(directory / "events.json")
     events, added = merge_events(archive["entries"], char.events)
 
     xp_max = dict(archive["xpMaxByLevel"])
@@ -211,7 +211,7 @@ def sync(db: Database, output_dir: Path, now: int | None = None) -> SyncResult:
     """Writes ``index.json`` and one folder per character into ``output_dir``."""
     synced_at = now if now is not None else int(datetime.now().timestamp())
     index_path = output_dir / INDEX_NAME
-    index = _read_json(index_path)
+    index = read_json(index_path)
     if index is None:
         index = {"characters": {}}
     if not isinstance(index, dict) or not isinstance(index.get("characters"), dict):
@@ -222,7 +222,7 @@ def sync(db: Database, output_dir: Path, now: int | None = None) -> SyncResult:
     for char in db.characters:
         entry = known.get(char.guid)
         name = entry.get("directory") if isinstance(entry, dict) else None
-        if not isinstance(name, str) or not _DIR_RE.match(name):
+        if not isinstance(name, str) or not DIR_RE.match(name):
             name = directory_name(char)  # fixed on first sync, kept across renames
         result = _export_character(char, db, output_dir / CHARACTERS_DIR / name, synced_at)
         results.append(result)
