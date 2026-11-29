@@ -13,3 +13,7 @@
 | 2026-11-29 | No played time in schema v1 | `RequestTimePlayed()` prints to the chat; active time can be derived from the event log |
 | 2026-11-29 | Data contract schemaVersion 1 agreed (snapshot sections, completedQuests, event log ring buffer of 5000) | Based on two probe runs in Forever; see `docs/data-contract.md` |
 | 2026-11-29 | Data contract schemaVersion 2: profession slot `firstAid` instead of `archaeology`; coarse maps (continent and above) count as unknown; implausible values in `session_end` (real logout or disconnect) are taken from the snapshot and marked with `fromSnapshot` | Findings from the first test round with addon 0.1.0; v1 data is migrated, not reset |
+| 2026-11-29 | Syncer keeps an event log archive in `data/` (`events.json`), merged on every sync | The addon's ring buffer drops old entries; `data/` is the long-term history |
+| 2026-11-29 | Character folders in `data/characters/` are named `First-Last_<last GUID part>`, fixed on the first sync | Readable and unique; stable across renames via `index.json` |
+| 2026-11-29 | The syncer derives simple figures (sessions, XP/h, XP per zone and level, quests, deaths) | Data preparation, not strategy; agents don't have to recompute them |
+| 2026-11-29 | Probe support (schemaVersion 0) removed from the syncer; it reads schemaVersion 2 only | Probe data no longer exists; the contract keeps the v0 section as documentation |

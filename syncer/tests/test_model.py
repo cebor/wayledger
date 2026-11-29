@@ -1,0 +1,90 @@
+from pathlib import Path
+
+import pytest
+
+from wayledger import savedvars
+from wayledger.model import UnsupportedSchemaError, item_name, normalize
+
+FIXTURE = Path(__file__).parent / "fixtures" / "Wayledger.lua"
+
+
+@pytest.fixture
+def char():
+    db = normalize(savedvars.load(FIXTURE))
+    (c,) = db.characters
+    return c
+
+
+def test_envelope():
+    db = normalize(savedvars.load(FIXTURE))
+    assert db.schema_version == 2
+    assert db.addon_version == "0.2.1"
+    assert db.client["tocVersion"] == 16001
+    assert db.warnings == []
+
+
+def test_sections(char):
+    s = char.snapshot
+    assert char.display_name == "Testchar Example"
+    assert s["identity"]["class"] == {"name": "Mage", "file": "MAGE", "id": 8}
+    assert s["progress"]["xpMax"] == 8800
+    assert s["progress"]["capturedAtIso"].startswith("2025-11-29T")
+    assert s["location"]["x"] == 0.5246
+    assert s["skills"] == {
+        "available": False,
+        "reason": "missing",
+        "error": "C_SkillInfo.GetNumSkillLines",
+        "capturedAt": 1764400008,
+    }
+    assert [p["slot"] for p in s["professions"]["list"]] == ["primary1", "firstAid"]
+
+
+def test_items_get_names(char):
+    items = char.snapshot["equipment"]["items"]
+    assert [i["name"] for i in items] == ["Example Hood", "Example Staff"]
+    assert "itemLevel" not in items[1]  # absent stays absent
+    bag0, bag1 = char.snapshot["bags"]["bags"]
+    assert bag0["items"][1]["name"] == "Example Tusk"
+    assert bag1["items"] == []  # empty Lua table
+
+
+def test_bad_fields_are_dropped_with_warnings(char):
+    quests = char.snapshot["questLog"]["quests"]
+    assert "level" not in quests[1]
+    assert quests[1]["title"] == 'Another "Quoted" Quest'
+    assert quests[1]["objectives"] == []
+    assert "futureField" not in char.snapshot["progress"]
+    w = "\n".join(char.warnings)
+    assert "questLog.quests[2].level: expected an integer" in w
+    assert "progress: unknown field 'futureField' dropped" in w
+    assert "eventLog.entries[13]: entry without t/type dropped" in w
+
+
+def test_events(char):
+    assert len(char.events) == 12
+    assert char.events[-1]["fromSnapshot"] == ["progress", "location"]
+    assert char.completed_quests["ids"] == [2, 24, 25, 264]
+
+
+def test_unsupported_and_broken_input():
+    with pytest.raises(UnsupportedSchemaError):
+        normalize({})
+    with pytest.raises(UnsupportedSchemaError, match="schemaVersion 1"):
+        normalize({"WayledgerDB": {"schemaVersion": 1}})
+    db = normalize(
+        {
+            "WayledgerDB": {
+                "schemaVersion": 2,
+                "characters": {"Realm-Name": {}, "Player-1": 5, "Player-2": {"snapshot": 3}},
+            }
+        }
+    )
+    assert [c.guid for c in db.characters] == ["Player-2"]
+    assert any("not a player GUID" in w for w in db.warnings)
+    assert any("not a table" in w for w in db.warnings)
+    assert db.characters[0].warnings[0] == "snapshot: not a table"
+
+
+def test_item_name():
+    assert item_name("|cnIQ2:|Hitem:7::::|h[Hood]|h|r") == "Hood"
+    assert item_name("garbage") is None

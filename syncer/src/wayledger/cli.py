@@ -5,92 +5,110 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime
+from dataclasses import asdict
 from pathlib import Path
-from typing import Any
 
-from wayledger import deploy, savedvars
-from wayledger.config import ConfigError, load_config
-from wayledger.probe import CharacterProbe, ProbeReport, build_report
-
-SAMPLE_WIDTH = 70
+from wayledger import deploy, export, savedvars
+from wayledger.config import Config, ConfigError, load_config
+from wayledger.model import Character, Database, UnsupportedSchemaError, iso, normalize
 
 
-def _compact(value: Any) -> str:
-    text = json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str)
-    return text if len(text) <= SAMPLE_WIDTH else text[: SAMPLE_WIDTH - 3] + "..."
+class CliError(Exception):
+    def __init__(self, message: str, code: int = 1) -> None:
+        super().__init__(message)
+        self.code = code
 
 
-def _format_time(ts: int | None) -> str:
-    if ts is None:
-        return "unknown time"
-    return datetime.fromtimestamp(ts).astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+def _config(args: argparse.Namespace) -> Config:
+    try:
+        return load_config(args.config)
+    except ConfigError as e:
+        raise CliError(str(e), 2) from e
 
 
-def _char_label(char: CharacterProbe) -> str:
-    name = " ".join(n for n in (char.first_name, char.last_name) if n)
-    return f"{name} [{char.key}]" if name else char.key
+def _load_database(args: argparse.Namespace) -> tuple[Path, Database]:
+    path = args.file or _config(args).savedvariables_path
+    if not path.is_file():
+        raise CliError(f"{path} not found (log in once with the addon and /reload)")
+    try:
+        return path, normalize(savedvars.load(path))
+    except (savedvars.SavedVarsParseError, OSError) as e:
+        raise CliError(f"cannot read {path}: {e}") from e
+    except UnsupportedSchemaError as e:
+        raise CliError(f"{path}: {e}") from e
 
 
-def format_report(report: ProbeReport, source: Path) -> str:
-    c = report.client
+def _sections_line(char: Character) -> str:
+    parts = []
+    for name, section in char.snapshot.items():
+        if section.get("available") is False:
+            parts.append(f"{name} ({section.get('reason', '?')})")
+    missing = "none" if not parts else ", ".join(parts)
+    return f"{len(char.snapshot)} sections, not available: {missing}"
+
+
+def format_overview(db: Database, source: Path) -> str:
+    c = db.client
     lines = [
-        f"{source}",
+        str(source),
         (
-            f"schemaVersion {report.schema_version}, addon {report.addon_version}, "
-            f"client {c.get('version', '?')} (build {c.get('build', '?')}, "
-            f"toc {c.get('tocVersion', '?')})"
+            f"schemaVersion {db.schema_version}, addon {db.addon_version or '?'}, "
+            f"client {c.get('version', '?')} (build {c.get('build', '?')})"
         ),
     ]
-    lines += [f"warning: {w}" for w in report.warnings]
-    for char in report.characters:
-        ok = sum(1 for a in char.apis if a.available)
+    lines += [f"warning: {w}" for w in db.warnings]
+    for char in db.characters:
+        s = char.snapshot
+        prog, loc = s.get("progress", {}), s.get("location", {})
+        ident = s.get("identity", {})
         lines += [
             "",
-            f"{_char_label(char)} (probe {_format_time(char.captured_at)})",
-            f"  C_* namespaces: {len(char.namespaces)} (full list with --json)",
-            f"  APIs: {ok} available, {len(char.apis) - ok} not",
+            f"{char.display_name} [{char.guid}]",
+            (
+                f"  {ident.get('race', {}).get('name', '?')} {ident.get('class', {}).get('name', '?')}, "
+                f"level {prog.get('level', '?')}, XP {prog.get('xp', '?')}/{prog.get('xpMax', '?')}"
+            ),
+            f"  location: {loc.get('subZone') or '-'}, {loc.get('zone') or loc.get('mapName') or '?'}",
+            f"  snapshot: {_sections_line(char)}",
+            f"  completed quests: {(char.completed_quests or {}).get('count', '?')}",
+            f"  event log: {len(char.events)} entries, {char.events_dropped} dropped by the addon",
         ]
-        width = max((len(a.api) for a in char.apis), default=0)
-        for a in char.apis:
-            if a.available and a.members is not None:
-                status, detail = "ok", f"{len(a.members)} functions (list with --json)"
-            elif a.available:
-                status, detail = "ok", "nil" if a.returned_nil else _compact(a.sample)
-            else:
-                status, detail = a.reason or "unknown", a.error or ""
-            lines.append(f"    {status:<8} {a.api:<{width}}  {detail}".rstrip())
-        lines.append("  Events:")
-        width = max((len(e.event) for e in char.events), default=0)
-        for e in char.events:
-            if e.registered:
-                lines.append(f"    {'ok':<8} {e.event:<{width}}  fired {e.fired}")
-            else:
-                lines.append(f"    {'error':<8} {e.event:<{width}}  {e.error or ''}".rstrip())
+        if char.events:
+            lines.append(f"  last event: {iso(char.events[-1]['t'])} {char.events[-1]['type']}")
+        lines += [f"  warning: {w}" for w in char.warnings]
     return "\n".join(lines)
 
 
 def _cmd_inspect(args: argparse.Namespace) -> int:
-    if args.file:
-        path = args.file
-    else:
-        try:
-            path = load_config(args.config).savedvariables_path
-        except ConfigError as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 2
-    if not path.is_file():
-        print(f"error: {path} not found (log in once with the addon and /reload)", file=sys.stderr)
-        return 1
-    try:
-        report = build_report(savedvars.load(path))
-    except (savedvars.SavedVarsParseError, OSError) as e:
-        print(f"error: cannot read {path}: {e}", file=sys.stderr)
-        return 1
+    path, db = _load_database(args)
     if args.json:
-        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2, default=str))
+        print(json.dumps(asdict(db), ensure_ascii=False, indent=2))
     else:
-        print(format_report(report, path))
+        print(format_overview(db, path))
+    return 0
+
+
+def _cmd_sync(args: argparse.Namespace) -> int:
+    config = _config(args)
+    path, db = _load_database(args)
+    output = args.output or config.output_dir
+    try:
+        export.check_output_dir(output, config.wow_root)
+        result = export.sync(db, output)
+    except (export.ExportError, OSError) as e:
+        raise CliError(str(e)) from e
+    print(f"{path} -> {result.output_dir}")
+    for w in result.warnings:
+        print(f"warning: {w}")
+    for c in result.characters:
+        print(
+            f"  {c.name}: {c.new_events} new events, {c.total_events} in the archive "
+            f"-> {c.directory}"
+        )
+        for w in c.warnings:
+            print(f"    warning: {w}")
+    if not result.characters:
+        print("  no characters in the file")
     return 0
 
 
@@ -123,19 +141,14 @@ def format_plan(plan: deploy.DeployPlan, *, dry_run: bool) -> str:
 
 
 def _cmd_deploy(args: argparse.Namespace) -> int:
-    try:
-        config = load_config(args.config)
-    except ConfigError as e:
-        print(f"error: {e}", file=sys.stderr)
-        return 2
+    config = _config(args)
     source = args.source or config.addon_source
     try:
         plan = deploy.plan_deploy(source, config.wow_root)
         if not args.dry_run:
             deploy.apply_deploy(plan)
     except (deploy.DeployError, OSError) as e:
-        print(f"error: {e}", file=sys.stderr)
-        return 1
+        raise CliError(str(e)) from e
     print(format_plan(plan, dry_run=args.dry_run))
     return 0
 
@@ -146,10 +159,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command")
 
-    inspect = sub.add_parser("inspect", help="show the probe results from WayledgerDB")
+    sync = sub.add_parser("sync", help="read the SavedVariables and write data/ for agents")
+    sync.add_argument("--file", type=Path, help="SavedVariables file (overrides the config)")
+    sync.add_argument("--config", type=Path, help="path to wayledger.toml")
+    sync.add_argument("--output", type=Path, help="output folder (default: [output] dir)")
+    sync.set_defaults(func=_cmd_sync)
+
+    inspect = sub.add_parser(
+        "inspect", help="show what the SavedVariables contain (writes nothing)"
+    )
     inspect.add_argument("--file", type=Path, help="SavedVariables file (overrides the config)")
     inspect.add_argument("--config", type=Path, help="path to wayledger.toml")
-    inspect.add_argument("--json", action="store_true", help="output JSON instead of text")
+    inspect.add_argument("--json", action="store_true", help="output the normalized data as JSON")
     inspect.set_defaults(func=_cmd_inspect)
 
     dep = sub.add_parser(
@@ -168,7 +189,11 @@ def main(argv: list[str] | None = None) -> int:
     if not hasattr(args, "func"):
         parser.print_help()
         return 0
-    return args.func(args)
+    try:
+        return args.func(args)
+    except CliError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return e.code
 
 
 if __name__ == "__main__":

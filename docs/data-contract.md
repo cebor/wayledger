@@ -5,7 +5,7 @@ Any change starts here and comes with a `schemaVersion` bump.
 
 Status: **schemaVersion 2 is agreed (2026-11-29) and written by addon 0.2.0–0.2.1.** schemaVersion 1 was written by addon
 0.1.0 and is migrated on load (see "Changes from schemaVersion 1"). schemaVersion 0 (probe) was written by
-addon 0.0.2–0.0.3. The syncer still reads only schemaVersion 0.
+addon 0.0.2–0.0.3. The syncer reads schemaVersion 2 only (output: `docs/data-output.md`).
 The fields are based on two probe runs and one test round in Forever (client 1.60.1, build 71139) and on the
 [ForeverAPI](https://github.com/zmarotrix/ForeverAPI) reference (read only, nothing copied).
 

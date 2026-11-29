@@ -13,9 +13,8 @@ two parts with a clear boundary between them:
 └──────────────────────────┘              └──────────────────────────┘      └──────────────┘
 ```
 
-Status: **Scaffolding.** There is no application logic yet. The boundaries described
-here apply as soon as logic is written. If a change would cross one of them,
-clarify it with the user first.
+Status: **Working pipeline.** Addon 0.2.1 writes data contract v2; the syncer validates it and exports `data/`.
+If a change would cross one of the boundaries described here, clarify it with the user first.
 
 ## Language and communication
 - Talk to the user in **German**. Code, identifiers, commit messages and code comments are in **English**.
@@ -27,6 +26,7 @@ clarify it with the user first.
 | `addon/Wayledger/` | The WoW addon: exactly what gets copied to `Interface/AddOns/Wayledger/` |
 | `syncer/` | Python package `wayledger`: CLI (`wayledger …`), later the MCP server |
 | `docs/data-contract.md` | **Contract** between addon and syncer (format of `WayledgerDB`) |
+| `docs/data-output.md` | Format of `data/` (what agents read) |
 | `docs/decisions.md` | Decision log |
 | `data/` | Syncer output for agents (gitignored, holds private character data) |
 | `references/` | Local clones of reference projects (gitignored, never ship or copy them) |
@@ -85,6 +85,8 @@ cd syncer && uv sync                       # install dependencies
 uv run ruff check . && uv run ruff format --check .
 uv run pytest
 uv run wayledger --help
+uv run wayledger inspect                  # show what the SavedVariables contain
+uv run wayledger sync                     # write data/ (format: docs/data-output.md)
 uv run wayledger deploy [--dry-run]       # copy addon/Wayledger to Interface/AddOns/Wayledger
 ```
 In-game: `/reload`, `/dump <expr>`, `/console scriptErrors 1`, BugSack/BugGrabber.
