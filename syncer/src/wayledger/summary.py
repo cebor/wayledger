@@ -285,10 +285,16 @@ def _skills(s: dict[str, Any]) -> list[str]:
         return [*lines, why]
     if sk.get("complete") is False:
         lines.append("Incomplete: a skill header was collapsed in game.")
-    rows = [
-        [x.get("header", ""), x.get("name", "?"), f"{x.get('rank', '?')}/{x.get('maxRank', '?')}"]
-        for x in sk.get("list", [])
-    ]
+    # Forever lists some skills twice (e.g. Enchanting as skillID 333 and 2940); character.json keeps both.
+    rows: list[list[Any]] = []
+    for x in sk.get("list", []):
+        row = [
+            x.get("header", ""),
+            x.get("name", "?"),
+            f"{x.get('rank', '?')}/{x.get('maxRank', '?')}",
+        ]
+        if row not in rows:
+            rows.append(row)
     return [*lines, *_table(["Group", "Skill", "Rank"], rows)]
 
 

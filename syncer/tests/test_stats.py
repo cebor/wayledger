@@ -85,3 +85,15 @@ def test_xp_between_segments_counts_and_bad_values_are_skipped():
     t = compute(ev)["totals"]
     assert t["xp"] == 400  # 100 -> 400 across the gap, -> 500; the 0 is ignored
     assert t["activeTimeSec"] == 1200
+
+
+def test_coarse_map_counts_as_unknown():
+    ev = [
+        {"t": 0, "type": "session_start", "level": 5, "xp": 0, "mapID": 1414},
+        {"t": 0, "type": "death", "level": 5, "xp": 0, "mapID": 1414},
+        {"t": 60, "type": "zone", "level": 5, "xp": 0, "mapID": 1411, "zone": "Durotar"},
+        {"t": 660, "type": "session_end", "level": 5, "xp": 300, "mapID": 1411},
+    ]
+    s = compute(ev)
+    assert [(z["mapID"], z["timeSec"], z["xp"]) for z in s["zones"]] == [(1411, 600, 300)]
+    assert s["totals"]["deaths"] == 1

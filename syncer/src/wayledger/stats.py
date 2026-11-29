@@ -17,6 +17,10 @@ from wayledger.model import iso
 # play session: a /reload or a quick reconnect after a disconnect.
 SESSION_GAP = 300
 
+# Cosmic, Azeroth, Kalimdor, Eastern Kingdoms. The data contract counts maps coarser than a zone as unknown;
+# addon versions before 0.2.1 still logged them right after login, and the archive keeps those entries.
+COARSE_MAP_IDS = frozenset({946, 947, 1414, 1415})
+
 
 @dataclass
 class _Segment:
@@ -140,7 +144,7 @@ def compute(
                 if gain is not None or anchor is None or e["type"] == "session_start":
                     anchor = e
             if "mapID" in e:
-                map_id = e["mapID"]
+                map_id = None if e["mapID"] in COARSE_MAP_IDS else e["mapID"]
             here = [zones.setdefault(map_id, _bucket())] if map_id is not None else []
             if "level" in e:
                 here.append(levels.setdefault(e["level"], _bucket()))

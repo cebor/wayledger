@@ -71,6 +71,8 @@ Data preparation only, no strategy. Rules:
   reconnect) form one **play session** (`segments` counts them).
 - Time between two consecutive entries of an addon session counts as play time for the level and map at the earlier
   entry. The gap between sessions is not play time. Idle time inside a session counts.
+- Maps coarser than a zone (Cosmic 946, Azeroth 947, Kalimdor 1414, Eastern Kingdoms 1415) count as unknown map.
+  Addon versions before 0.2.1 logged them right after login; `events.json` keeps those entries unchanged.
 - XP is the sum of the differences between consecutive entries with `level` and `xp`, including across session gaps.
   Values that would make XP go down are skipped (e.g. a torn-down client on logout). Across a level-up, XP is exact
   only if `xpMaxByLevel` knows the old level; otherwise it is a lower bound and `xpExact` is `false`.
@@ -97,10 +99,10 @@ minute of play time. `zones` are sorted by time spent, `levels` by level.
 
 ## `summary.md`
 A readable overview for agents and the player: progress, location, play statistics (last 10 sessions, by zone, by
-level), quest log with objectives, completed quest count, talents with import string, professions, skills,
-equipment, bags (quest items), and data issues (unavailable sections, warnings). It is generated from
-`character.json` and `events.json`; for exact values, read the JSON.
+level), quest log with objectives, completed quest count, talents with import string, professions, skills (rows
+that only differ by `skillID` shown once), equipment, bags (quest items), and data issues (unavailable sections,
+warnings). It is generated from `character.json` and `events.json`; for exact values, read the JSON.
 
 ## Known limits
-- Entries written by addon 0.1.0 (schemaVersion 1) can carry a continent `mapID` (e.g. 1414) right after login.
-  They show up as their own map in `stats.zones`.
+- A map gets its name from `zone` entries and `snapshot.location`. A map the character only logged in or out at,
+  without a zone change, shows as `map <mapID>` until a later sync sees its name; `mapNames` keeps it from then on.
