@@ -156,7 +156,7 @@ CONTRIBUTING.md         how to contribute
 | ✅ Addon 0.2.1 | snapshot, completed quests, event log; tested in game |
 | ✅ Syncer | validation, event archive, stats, `summary.md`, deploy |
 | 🔜 Next | level-up check with real data, more insight for agents |
-| 💤 Parked | MCP server (not needed while agents run inside the repo), quest databases (license first) |
+| 💤 Parked | MCP server (not needed while agents run inside the repo), quest database in the repo (agents use Wowhead for now) |
 
 Only **WoW Forever** (Interface 16001) is supported. Retail and Classic Era are out of scope.
 

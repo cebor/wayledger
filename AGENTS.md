@@ -27,8 +27,11 @@ When the user asks about their character or leveling (e.g. "where should I level
 4. An absent field means unknown. Say so instead of guessing. Check `capturedAt` before relying on a value, and
    mention unavailable sections or warnings if they matter for the answer.
 5. `xpExact = false` marks XP figures that are a lower bound. Play time includes idle time inside a session.
-6. Game knowledge beyond the data (quest locations, drop rates, zone level ranges) comes from you, not from the repo.
+6. Game knowledge beyond the data (drop rates, zone level ranges) comes from you, not from the repo.
    Say when you are unsure.
+7. Quest details (start NPC, location, objectives, rewards) come from Wowhead's Forever database:
+   `https://www.wowhead.com/forever/quest=<questID>` (NPCs, items and zones the same way). Look them up when the
+   answer depends on them. The repo itself still makes no network calls and stores no quest data.
 
 ## Language and communication
 - Talk to the user in **their language** (the language they write in). Code, identifiers, commit messages, code comments and docs are in **English**.

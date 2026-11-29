@@ -20,3 +20,4 @@
 | 2026-11-29 | MCP server deferred | Users clone the repo and run Claude Code in it; `AGENTS.md` tells agents to run `wayledger sync` and read `data/` |
 | 2026-11-29 | Commit messages: no subject prefixes; metadata in git trailers (`Component:`, `Schema-Version:`, `Data-Format:`, `Fixes:`, `Refs:`, `Co-authored-by:`) | Readable subjects; trailers are machine-readable via `git log --format='%(trailers)'` |
 | 2026-11-29 | Agents talk to the user in the user's language (was: German) | Other people clone the repo and run agents in it |
+| 2026-11-29 | Agents look up quest details on Wowhead Forever (`wowhead.com/forever/quest=<ID>`) while answering; no quest data in the repo | Only one user for now; avoids a quest database and its license question. The repo still makes no network calls |
