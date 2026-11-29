@@ -27,11 +27,17 @@ When the user asks about their character or leveling (e.g. "where should I level
 4. An absent field means unknown. Say so instead of guessing. Check `capturedAt` before relying on a value, and
    mention unavailable sections or warnings if they matter for the answer.
 5. `xpExact = false` marks XP figures that are a lower bound. Play time includes idle time inside a session.
-6. Game knowledge beyond the data (drop rates, zone level ranges) comes from you, not from the repo.
-   Say when you are unsure.
-7. Quest details (start NPC, location, objectives, rewards) come from Wowhead's Forever database:
-   `https://www.wowhead.com/forever/quest=<questID>` (NPCs, items and zones the same way). Look them up when the
-   answer depends on them. The repo itself still makes no network calls and stores no quest data.
+6. Game knowledge beyond the data (drop rates, zone level ranges) comes from Wowhead (rule 7) or from you, not from
+   the repo. Prefer Wowhead where it has the value, and say when you are unsure.
+7. Quest details (start NPC, location, objectives, rewards) come from Wowhead's Forever database. Look them up when
+   the answer depends on them. The repo itself still makes no network calls and stores no quest data.
+   - **First try the tooltip service** (JSON, no bot challenge):
+     `https://nether.wowhead.com/forever/tooltip/<type>/<id>` with `<type>` = `quest`, `npc`, `item`, `zone`.
+     Quests give name and objective text; NPCs give level, zone ID and coordinates; zones give the level range;
+     items give quality, item level and sell price. Keep the `/forever/` prefix: without it you get Retail data.
+   - **Use the full page only for what the tooltip lacks** (start/end NPC, rewards, prerequisites):
+     `https://www.wowhead.com/forever/quest=<questID>` (`npc=`, `item=`, `zone=` the same way). Automated requests
+     often get an AWS WAF challenge (HTTP 202) or a 403. Don't try to bypass it; say the detail is unavailable.
 
 ## Language and communication
 - Talk to the user in **their language** (the language they write in). Code, identifiers, commit messages, code comments and docs are in **English**.
