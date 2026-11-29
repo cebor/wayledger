@@ -20,6 +20,7 @@ class Config:
     wow_root: Path
     account: str
     output_dir: Path
+    addon_source: Path  # addon/Wayledger in the repo (next to wayledger.toml)
 
     @property
     def savedvariables_path(self) -> Path:
@@ -51,6 +52,7 @@ def load_config(path: Path | None = None) -> Config:
             raise ConfigError(
                 f"{CONFIG_NAME} not found. Copy wayledger.example.toml to {CONFIG_NAME} and adjust it."
             )
+    path = path.resolve()
     try:
         with path.open("rb") as f:
             raw = tomllib.load(f)
@@ -69,4 +71,9 @@ def load_config(path: Path | None = None) -> Config:
     output_dir = Path(output)
     if not output_dir.is_absolute():
         output_dir = path.parent / output_dir
-    return Config(wow_root=Path(root), account=account, output_dir=output_dir)
+    return Config(
+        wow_root=Path(root),
+        account=account,
+        output_dir=output_dir,
+        addon_source=path.parent / "addon" / ADDON_NAME,
+    )

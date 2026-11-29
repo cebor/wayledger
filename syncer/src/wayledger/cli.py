@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from wayledger import savedvars
+from wayledger import deploy, savedvars
 from wayledger.config import ConfigError, load_config
 from wayledger.probe import CharacterProbe, ProbeReport, build_report
 
@@ -94,6 +94,52 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
     return 0
 
 
+def format_plan(plan: deploy.DeployPlan, *, dry_run: bool) -> str:
+    lines = [f"{plan.source} -> {plan.target}"]
+    if plan.create_target:
+        lines.append(f"  create  {plan.target.name}/")
+    lines += [f"  new     {n}" for n in plan.new]
+    lines += [f"  update  {n}" for n in plan.changed]
+    lines += [f"  delete  {n}" for n in plan.delete]
+    if plan.unchanged:
+        lines.append(f"  {len(plan.unchanged)} file(s) unchanged")
+    lines += [
+        f"  note: {n} in the target is not managed by deploy, left alone" for n in plan.ignored
+    ]
+    lines += [
+        f"  warning: {n} is not listed in {deploy.TOC_NAME} and not deployed" for n in plan.unlisted
+    ]
+    if not plan.has_changes:
+        lines.append("Already up to date.")
+    elif dry_run:
+        lines.append("Dry run: nothing was changed.")
+    elif plan.restart_needed:
+        lines.append(
+            "Done. Files were added or removed, or the .toc changed: restart the WoW client."
+        )
+    else:
+        lines.append("Done. /reload in game is enough.")
+    return "\n".join(lines)
+
+
+def _cmd_deploy(args: argparse.Namespace) -> int:
+    try:
+        config = load_config(args.config)
+    except ConfigError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    source = args.source or config.addon_source
+    try:
+        plan = deploy.plan_deploy(source, config.wow_root)
+        if not args.dry_run:
+            deploy.apply_deploy(plan)
+    except (deploy.DeployError, OSError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(format_plan(plan, dry_run=args.dry_run))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="wayledger", description="Reads Wayledger SavedVariables for local agents."
@@ -105,6 +151,14 @@ def build_parser() -> argparse.ArgumentParser:
     inspect.add_argument("--config", type=Path, help="path to wayledger.toml")
     inspect.add_argument("--json", action="store_true", help="output JSON instead of text")
     inspect.set_defaults(func=_cmd_inspect)
+
+    dep = sub.add_parser(
+        "deploy", help="copy the addon to Interface/AddOns/Wayledger (the only write to WoW)"
+    )
+    dep.add_argument("--config", type=Path, help="path to wayledger.toml")
+    dep.add_argument("--source", type=Path, help="addon folder (default: addon/Wayledger)")
+    dep.add_argument("--dry-run", action="store_true", help="show what would change")
+    dep.set_defaults(func=_cmd_deploy)
     return parser
 
 

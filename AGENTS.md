@@ -85,6 +85,7 @@ cd syncer && uv sync                       # install dependencies
 uv run ruff check . && uv run ruff format --check .
 uv run pytest
 uv run wayledger --help
+uv run wayledger deploy [--dry-run]       # copy addon/Wayledger to Interface/AddOns/Wayledger
 ```
 In-game: `/reload`, `/dump <expr>`, `/console scriptErrors 1`, BugSack/BugGrabber.
 

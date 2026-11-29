@@ -1,0 +1,152 @@
+from pathlib import Path
+
+import pytest
+
+from wayledger.cli import main
+from wayledger.deploy import DeployError, apply_deploy, plan_deploy, toc_files
+
+TOC = "## Interface: 16001\n## Title: Wayledger\n## Version: 9.9.9\n\nCore.lua\nEvents.lua\n"
+
+
+@pytest.fixture
+def source(tmp_path: Path) -> Path:
+    src = tmp_path / "repo" / "addon" / "Wayledger"
+    src.mkdir(parents=True)
+    (src / "Wayledger.toc").write_text(TOC)
+    (src / "Core.lua").write_text("-- core\n")
+    (src / "Events.lua").write_text("-- events\n")
+    return src
+
+
+@pytest.fixture
+def wow(tmp_path: Path) -> Path:
+    root = tmp_path / "wow"
+    (root / "Interface" / "AddOns" / "OtherAddon").mkdir(parents=True)
+    (root / "Interface" / "AddOns" / "OtherAddon" / "Other.lua").write_text("-- other\n")
+    (root / "WTF").mkdir()
+    return root
+
+
+def target(wow: Path) -> Path:
+    return wow / "Interface" / "AddOns" / "Wayledger"
+
+
+def test_fresh_deploy(source, wow):
+    plan = plan_deploy(source, wow)
+    assert plan.create_target
+    assert plan.new == ["Wayledger.toc", "Core.lua", "Events.lua"]
+    assert plan.restart_needed
+    apply_deploy(plan)
+    assert sorted(p.name for p in target(wow).iterdir()) == [
+        "Core.lua",
+        "Events.lua",
+        "Wayledger.toc",
+    ]
+    assert (target(wow) / "Core.lua").read_text() == "-- core\n"
+    again = plan_deploy(source, wow)
+    assert not again.has_changes
+    assert len(again.unchanged) == 3
+
+
+def test_update_delete_and_ignore(source, wow):
+    apply_deploy(plan_deploy(source, wow))
+    (source / "Core.lua").write_text("-- core v2\n")
+    (target(wow) / "Probe.lua").write_text("-- old\n")
+    (target(wow) / "readme.txt").write_text("keep me\n")
+    (target(wow) / "media").mkdir()
+
+    plan = plan_deploy(source, wow)
+    assert plan.changed == ["Core.lua"]
+    assert plan.delete == ["Probe.lua"]
+    assert plan.ignored == ["media", "readme.txt"]
+    assert plan.restart_needed  # a file is removed
+    apply_deploy(plan)
+    assert (target(wow) / "Core.lua").read_text() == "-- core v2\n"
+    assert not (target(wow) / "Probe.lua").exists()
+    assert (target(wow) / "readme.txt").exists()
+    assert (target(wow) / "media").is_dir()
+    # only the addon folder is touched
+    assert (wow / "Interface" / "AddOns" / "OtherAddon" / "Other.lua").read_text() == "-- other\n"
+    assert list((wow / "WTF").iterdir()) == []
+    assert not list(target(wow).glob(".*.tmp"))
+
+
+def test_lua_change_only_needs_reload(source, wow):
+    apply_deploy(plan_deploy(source, wow))
+    (source / "Events.lua").write_text("-- events v2\n")
+    plan = plan_deploy(source, wow)
+    assert plan.changed == ["Events.lua"]
+    assert not plan.restart_needed
+
+
+def test_toc_change_needs_restart(source, wow):
+    apply_deploy(plan_deploy(source, wow))
+    (source / "Wayledger.toc").write_text(TOC.replace("9.9.9", "9.9.10"))
+    assert plan_deploy(source, wow).restart_needed
+
+
+def test_unlisted_source_file_is_not_deployed(source, wow):
+    (source / "Scratch.lua").write_text("-- not in toc\n")
+    plan = plan_deploy(source, wow)
+    assert plan.unlisted == ["Scratch.lua"]
+    apply_deploy(plan)
+    assert not (target(wow) / "Scratch.lua").exists()
+
+
+@pytest.mark.parametrize("line", ["../Evil.lua", "sub/Core.lua", "C:\\x.lua", "Core.xml", ".."])
+def test_toc_rejects_unsafe_names(line):
+    with pytest.raises(DeployError, match="plain"):
+        toc_files(f"## Title: x\n{line}\n")
+
+
+def test_toc_ignores_comments_and_metadata():
+    assert toc_files("## Interface: 1\n# comment\n\n Core.lua \nCore.lua\n") == ["Core.lua"]
+
+
+def test_missing_listed_file(source, wow):
+    (source / "Events.lua").unlink()
+    with pytest.raises(DeployError, match="Events.lua"):
+        plan_deploy(source, wow)
+
+
+def test_not_a_wow_folder(source, tmp_path):
+    with pytest.raises(DeployError, match="AddOns"):
+        plan_deploy(source, tmp_path / "nowhere")
+
+
+def test_symlinked_target_is_refused(source, wow, tmp_path):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    target(wow).symlink_to(elsewhere, target_is_directory=True)
+    with pytest.raises(DeployError, match="symlink"):
+        plan_deploy(source, wow)
+    assert list(elsewhere.iterdir()) == []
+
+
+def write_config(tmp_path: Path, wow: Path) -> Path:
+    config = tmp_path / "repo" / "wayledger.toml"
+    config.write_text(f'[wow]\nroot = "{wow}"\naccount = "TESTACCOUNT"\n')
+    return config
+
+
+def test_cli_dry_run_changes_nothing(source, wow, tmp_path, capsys):
+    config = write_config(tmp_path, wow)
+    assert main(["deploy", "--config", str(config), "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "new     Core.lua" in out
+    assert "Dry run" in out
+    assert not target(wow).exists()
+
+
+def test_cli_deploy(source, wow, tmp_path, capsys):
+    config = write_config(tmp_path, wow)
+    assert main(["deploy", "--config", str(config)]) == 0
+    assert "restart the WoW client" in capsys.readouterr().out
+    assert main(["deploy", "--config", str(config)]) == 0
+    assert "Already up to date." in capsys.readouterr().out
+
+
+def test_cli_error(source, tmp_path, capsys):
+    config = write_config(tmp_path, tmp_path / "nowhere")
+    assert main(["deploy", "--config", str(config)]) == 1
+    assert "error:" in capsys.readouterr().err
