@@ -1,0 +1,100 @@
+# AGENTS.md: Wayledger
+
+Wayledger gets character data out of **World of Warcraft: Forever** and hands it to
+agents locally, for example so they can work out a leveling strategy. The project has
+two parts with a clear boundary between them:
+
+```
+ WoW Forever client (Windows)                 WSL / Linux
+┌──────────────────────────┐     file     ┌──────────────────────────┐      ┌──────────────┐
+│ addon/Wayledger  (Lua)   │ ──────────▶  │ syncer/  (Python)        │ ───▶ │ data/        │ ──▶ agents
+│ collects data, writes    │ SavedVars    │ reads SavedVariables,    │      │ JSON + .md   │     (later also
+│ WayledgerDB              │ (.lua)       │ validates, normalizes    │      │ (gitignored) │      via MCP)
+└──────────────────────────┘              └──────────────────────────┘      └──────────────┘
+```
+
+Status: **Scaffolding.** There is no application logic yet. The boundaries described
+here apply as soon as logic is written. If a change would cross one of them,
+clarify it with the user first.
+
+## Language and communication
+- Talk to the user in **German**. Code, identifiers, commit messages and code comments are in **English**.
+- Agree on decisions with the user before implementing them. Record agreed decisions in `docs/decisions.md`.
+
+## Repo layout
+| Path | Contents |
+|---|---|
+| `addon/Wayledger/` | The WoW addon: exactly what gets copied to `Interface/AddOns/Wayledger/` |
+| `syncer/` | Python package `wayledger`: CLI (`wayledger …`), later the MCP server |
+| `docs/data-contract.md` | **Contract** between addon and syncer (format of `WayledgerDB`) |
+| `docs/decisions.md` | Decision log |
+| `data/` | Syncer output for agents (gitignored, holds private character data) |
+| `references/` | Local clones of reference projects (gitignored, never ship or copy them) |
+| `wayledger.toml` | Local config with WoW paths (gitignored; template: `wayledger.example.toml`) |
+
+## Boundaries
+
+### Addon (`addon/Wayledger`)
+- **Target client: WoW Forever only** (Interface `16001`, internal name "Camelot").
+  Forever uses the **Mainline/Retail API family** (`C_QuestLog`, `C_Container`, …), *not* the Classic API.
+  Retail and Classic support are out of scope.
+- **Lua 5.1.** No external dependencies, and no libraries unless we agreed on them.
+- **Its only job is collecting and persisting data.** It writes `WayledgerDB` (SavedVariables).
+  It has no analysis, no strategy logic and no large UI. A few slash commands for status and debugging are fine.
+- Wrap **every** game API call defensively: check that the function exists, then call it with `pcall`.
+  If a value is missing, mark it as missing explicitly; never fabricate it.
+- Keep the game smooth. Split up large collections (e.g. completed quests) with `C_Timer`, and run nothing expensive in combat.
+- WoW only writes SavedVariables on `/reload`, logout or game exit, and data is lost if the client crashes.
+  Design around this; don't try to work around it.
+- The **format of `WayledgerDB` is defined only in `docs/data-contract.md`**.
+  Any change goes there first, with a `schemaVersion` bump.
+
+### Syncer (`syncer/`)
+- **Treat the WoW folder as read-only.** Never write to or delete anything in `WTF/` or `Interface/`.
+  The only exception is the explicit addon deploy command, which may write to `Interface/AddOns/Wayledger/` only.
+- **SavedVariables are untrusted input.** Parse them; never execute them as Lua code.
+- Agents read `data/`, never the WoW folder directly.
+- The core (`wayledger` library: parsing, model, export) is independent of how it is invoked.
+  The CLI is a thin wrapper around it. A **later MCP server** will sit as a second thin wrapper on the same core.
+  Keep that in mind now, but don't build it yet.
+- Python ≥ 3.12, managed with `uv`. Tooling: `ruff` (lint/format), `pytest`.
+
+### Out of scope (for now)
+- The leveling strategy itself. Agents derive it from `data/`, and the repo only provides the data.
+- Network access of any kind (Battle.net API, uploads). If it is ever needed, it is a separate decision.
+- Quest databases (QuestieDB etc.). Clarify their license before using them.
+
+## Licenses and third-party code
+- The project is **MIT**.
+- **HammerLink is GPL-3.0.** We may adopt its ideas and API knowledge, but **we copy no code from it**.
+- MIT/zlib/public-domain code (e.g. Lodestar Guides, LibDeflate) may be used with attribution.
+  Record what we adopted in `docs/decisions.md`.
+
+## Privacy
+- Character data stays local. `data/`, `wayledger.toml` and any SavedVariables copies are gitignored, and that must not change.
+- Never commit real character dumps as test fixtures. Use synthetic data only.
+
+## Tools and commands
+```sh
+# Addon
+luac5.1 -p addon/Wayledger/*.lua          # syntax check (Lua 5.1)
+luacheck addon/                           # lint (.luacheckrc)
+
+# Syncer
+cd syncer && uv sync                       # install dependencies
+uv run ruff check . && uv run ruff format --check .
+uv run pytest
+uv run wayledger --help
+```
+In-game: `/reload`, `/dump <expr>`, `/console scriptErrors 1`, BugSack/BugGrabber.
+
+## References (read-only, clone into `references/` as needed)
+- Blizzard UI source, branch `forever`: https://github.com/Gethe/wow-ui-source/tree/forever
+  (the `Blizzard_APIDocumentationGenerated` folder is the API reference)
+- ForeverAPI (real Forever API, LuaLS definitions): https://github.com/zmarotrix/ForeverAPI
+- HammerLink (GPL, ideas only): https://github.com/consecrated-hammer/HammerLink
+- Lodestar Guides (MIT, Forever leveling guide, QuestieDB routes): https://www.curseforge.com/wow/addons/lodestar
+- VS Code: `sumneko.lua` + `ketho.wow-api`
+
+## Git
+- Only commit or push when the user asks. Use small, focused commits.

@@ -1,0 +1,20 @@
+[project]
+name = "wayledger"
+version = "0.0.1"
+description = "Reads Wayledger SavedVariables and prepares character data for agents."
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+wayledger = "wayledger.cli:main"
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100

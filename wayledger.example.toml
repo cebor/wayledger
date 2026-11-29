@@ -1,0 +1,10 @@
+# Copy to wayledger.toml (gitignored) and adjust.
+
+[wow]
+# WoW Forever installation as seen from WSL (exact folder name: see the Battle.net launcher)
+root = "/mnt/c/Program Files (x86)/World of Warcraft/_forever_"
+# Account folder under WTF/Account/
+account = "YOUR_ACCOUNT"
+
+[output]
+dir = "data"
