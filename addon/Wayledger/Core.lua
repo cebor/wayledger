@@ -1,25 +1,22 @@
--- Wayledger: addon entry point, SavedVariables setup, shared helpers and slash commands.
--- Boundaries: see AGENTS.md. Data format: see docs/data-contract.md.
+-- Wayledger core: shared helpers, SavedVariables setup and migration, update scheduling.
+-- Boundaries: see AGENTS.md. Data format: see docs/data-contract.md (schemaVersion 2).
 local addonName, ns = ...
 ns.name = addonName
-ns.SCHEMA_VERSION = 0
-ns.ADDON_VERSION = "0.0.3"
+ns.SCHEMA_VERSION = 2
+ns.ADDON_VERSION = "0.2.1"
 
-local MAX_STRING = 200
-local MAX_DEPTH = 2
-local MAX_ENTRIES = 10
-local HEAD_SIZE = 5
-
-local function shorten(s)
-    if #s > MAX_STRING then
-        return string.sub(s, 1, MAX_STRING) .. "..."
-    end
-    return s
-end
-ns.shorten = shorten
+local MAX_ERROR = 200
 
 function ns.print(msg)
     print("|cff66ccffWayledger|r: " .. tostring(msg))
+end
+
+function ns.shorten(s)
+    s = tostring(s)
+    if #s > MAX_ERROR then
+        return string.sub(s, 1, MAX_ERROR) .. "..."
+    end
+    return s
 end
 
 -- Resolves a dotted global path like "C_QuestLog.GetInfo". Returns nil if any part is missing.
@@ -34,182 +31,191 @@ function ns.resolve(path)
     return value
 end
 
--- Shortens a value so it can be stored as a probe sample (see data contract, schemaVersion 0).
-function ns.summarize(value, depth)
-    depth = depth or 0
-    local t = type(value)
-    if t == "string" then
-        return shorten(value)
-    elseif t == "number" or t == "boolean" or t == "nil" then
-        return value
-    elseif t ~= "table" then
-        return "<" .. t .. ">"
+-- Game API access. Every call goes through these helpers (existence check + pcall).
+
+local function callResult(ok, ...)
+    if ok then
+        return true, ...
     end
-    if depth >= MAX_DEPTH then
-        return "<table>"
-    end
-    local n = #value
-    if n > MAX_ENTRIES then
-        local head = {}
-        for i = 1, HEAD_SIZE do
-            head[i] = ns.summarize(value[i], depth + 1)
-        end
-        return { count = n, head = head }
-    end
-    local out, count = {}, 0
-    for k, v in pairs(value) do
-        -- Skip methods (e.g. mixins like Vector2D); they are noise in samples.
-        if type(v) ~= "function" then
-            count = count + 1
-            if count > MAX_ENTRIES then
-                out["..."] = "truncated"
-                break
-            end
-            local key = k
-            if type(k) ~= "string" and type(k) ~= "number" then
-                key = tostring(k)
-            end
-            out[key] = ns.summarize(v, depth + 1)
-        end
-    end
-    return out
+    return false, "error", ns.shorten((...))
 end
 
-local function pack(...)
-    return { n = select("#", ...), ... }
-end
-ns.pack = pack
-
--- Calls a global API function defensively. Returns a probe result table (see data contract),
--- the raw first return value and all raw return values as a list with field n
--- (both nil on failure), so dependent probes can use them.
-function ns.safeCall(path, ...)
+-- Returns true, ... on success, or false, reason ("missing" | "error"), message (only for "error").
+function ns.call(path, ...)
     local fn = ns.resolve(path)
     if type(fn) ~= "function" then
-        return { available = false, reason = "missing" }, nil
+        return false, "missing"
     end
-    local results = pack(pcall(fn, ...))
-    if not results[1] then
-        return { available = false, reason = "error", error = shorten(tostring(results[2])) }, nil
-    end
-    local sample, anyValue = {}, false
-    for i = 2, results.n do
-        local v = results[i]
-        if v == nil then
-            sample[i - 1] = "<nil>"
-        else
-            anyValue = true
-            sample[i - 1] = ns.summarize(v)
-        end
-    end
-    local values = { n = results.n - 1 }
-    for i = 2, results.n do
-        values[i - 1] = results[i]
-    end
-    if not anyValue then
-        return { available = true, returnedNil = true }, nil, values
-    end
-    return { available = true, sample = sample }, results[2], values
+    return callResult(pcall(fn, ...))
 end
 
--- Checks only whether a global function or namespace exists, without calling it.
-function ns.exists(path)
-    local value = ns.resolve(path)
-    local t = type(value)
-    if t == "function" or t == "table" then
-        return { available = true, sample = "<" .. t .. ">" }
+local function valuesOnly(ok, ...)
+    if ok then
+        return ...
     end
-    return { available = false, reason = "missing" }
+    return nil
 end
 
--- Character key: the player GUID ("Player-..."). Forever has no realms, see data contract.
--- Returns nil if the client doesn't know it yet.
-function ns.characterKey()
-    local _, guid = ns.safeCall("UnitGUID", "player")
-    if type(guid) ~= "string" or string.sub(guid, 1, 7) ~= "Player-" then
-        return nil
-    end
-    return guid
+-- Optional value: returns the API's values, or nil if it is missing or raised.
+function ns.get(path, ...)
+    return valuesOnly(ns.call(path, ...))
 end
 
--- First and last name. UnitName("player") returns (firstName, lastName) in Forever.
--- Missing or empty values stay nil (unknown), never "".
-function ns.characterNames()
-    local fn = ns.resolve("UnitName")
+-- Runs fn(...) protected; returns its values or nil. For calls that need more than one API.
+function ns.try(fn, ...)
+    return valuesOnly(callResult(pcall(fn, ...)))
+end
+
+local function needResult(path, ok, ...)
+    if ok then
+        return ...
+    end
+    local reason, message = ...
+    error({ reason = reason, error = message and (path .. ": " .. message) or path }, 0)
+end
+
+-- Required value for a section: raises a section failure (see ns.collect) if the API is missing or raised.
+function ns.need(path, ...)
+    return needResult(path, ns.call(path, ...))
+end
+
+-- Required API for a section: raises a section failure if it doesn't exist.
+function ns.require(path)
+    local fn = ns.resolve(path)
     if type(fn) ~= "function" then
-        return nil, nil
+        error({ reason = "missing", error = path }, 0)
     end
-    local ok, first, last = pcall(fn, "player")
-    if not ok then
-        return nil, nil
+    return fn
+end
+
+function ns.nonEmpty(s)
+    if type(s) == "string" and s ~= "" then
+        return s
     end
-    if type(first) ~= "string" or first == "" then
-        first = nil
+    return nil
+end
+
+function ns.inCombat()
+    return ns.get("InCombatLockdown") == true
+end
+
+-- SavedVariables
+
+local function newDB()
+    return { schemaVersion = ns.SCHEMA_VERSION, characters = {} }
+end
+
+-- Upgrades from schemaVersion n to n + 1 (data contract, migration). Versions without an entry are reset.
+local MIGRATIONS = {
+    [1] = function(db)
+        -- The third GetProfessions() slot holds First Aid in Forever, not Archaeology.
+        for _, char in pairs(db.characters or {}) do
+            local professions = type(char) == "table" and type(char.snapshot) == "table" and char.snapshot.professions
+            if type(professions) == "table" and type(professions.list) == "table" then
+                for _, entry in ipairs(professions.list) do
+                    if entry.slot == "archaeology" then
+                        entry.slot = "firstAid"
+                    end
+                end
+            end
+        end
+    end,
+}
+
+local function migrate(db)
+    local version = db.schemaVersion
+    while type(version) == "number" and version < ns.SCHEMA_VERSION and MIGRATIONS[version] do
+        local ok, err = pcall(MIGRATIONS[version], db)
+        if not ok then
+            ns.print("migration from schema " .. version .. " failed, data was reset: " .. ns.shorten(err))
+            return false
+        end
+        version = version + 1
+        db.schemaVersion = version
     end
-    if type(last) ~= "string" or last == "" then
-        last = nil
-    end
-    return first, last
+    return version == ns.SCHEMA_VERSION
 end
 
 local function initDB()
     if type(WayledgerDB) ~= "table" then
-        WayledgerDB = {}
-    end
-    WayledgerDB.schemaVersion = ns.SCHEMA_VERSION
-    WayledgerDB.addonVersion = ns.ADDON_VERSION
-    local info = ns.safeCall("GetBuildInfo")
-    if info.available and type(info.sample) == "table" then
-        local s = info.sample
-        WayledgerDB.client = { version = s[1], build = s[2], buildDate = s[3], tocVersion = s[4] }
-    else
-        WayledgerDB.client = { available = false, reason = info.reason or "missing" }
-    end
-    if type(WayledgerDB.probe) ~= "table" then
-        WayledgerDB.probe = {}
-    end
-    -- Remove probe entries with the old "Realm-Name" key (addon 0.0.2).
-    for key in pairs(WayledgerDB.probe) do
-        if type(key) ~= "string" or string.sub(key, 1, 7) ~= "Player-" then
-            WayledgerDB.probe[key] = nil
+        WayledgerDB = newDB()
+    elseif not migrate(WayledgerDB) then
+        -- schemaVersion 0 (probe) and unknown versions are not converted (data contract, migration).
+        local old = WayledgerDB.schemaVersion
+        WayledgerDB = newDB()
+        if type(old) == "number" and old > ns.SCHEMA_VERSION then
+            ns.print("data from a newer Wayledger version (schema " .. old .. ") was reset.")
         end
     end
+    if type(WayledgerDB.characters) ~= "table" then
+        WayledgerDB.characters = {}
+    end
+    WayledgerDB.addonVersion = ns.ADDON_VERSION
+    local version, build, buildDate, tocVersion = ns.get("GetBuildInfo")
+    WayledgerDB.client = { version = version, build = build, buildDate = buildDate, tocVersion = tocVersion }
+end
+ns.initDB = initDB
+
+-- Entry for the current character, created on first use. Nil until the GUID is known.
+function ns.character()
+    local guid = ns.get("UnitGUID", "player")
+    if type(guid) ~= "string" or string.sub(guid, 1, 7) ~= "Player-" or type(WayledgerDB) ~= "table" then
+        return nil
+    end
+    local char = WayledgerDB.characters[guid]
+    if type(char) ~= "table" then
+        char = {}
+        WayledgerDB.characters[guid] = char
+    end
+    if type(char.snapshot) ~= "table" then
+        char.snapshot = {}
+    end
+    if type(char.eventLog) ~= "table" or type(char.eventLog.entries) ~= "table" then
+        char.eventLog = { dropped = 0, entries = {} }
+    end
+    return char
 end
 
-local function printStatus()
-    ns.print(string.format("schemaVersion %s, addon %s", tostring(WayledgerDB.schemaVersion),
-        tostring(WayledgerDB.addonVersion)))
-    local key = ns.characterKey()
-    local entry = key and WayledgerDB.probe[key]
-    if entry and entry.capturedAt then
-        ns.print(string.format("last probe for %s: %s", key, date("%Y-%m-%d %H:%M:%S", entry.capturedAt)))
-    else
-        ns.print("no probe for this character yet. Run /wl probe")
+-- Update scheduling: debounced per section, nothing runs in combat.
+
+local DEFAULT_DELAY = 2
+local timerToken = {}
+local pendingAfterCombat = {}
+
+local function after(delay, fn)
+    if not ns.try(function()
+        C_Timer.After(delay, fn)
+        return true
+    end) then
+        fn() -- no C_Timer: run now
     end
 end
 
-local function printHelp()
-    ns.print("commands: /wl probe (test which APIs work), /wl status")
+local function runCollect(section)
+    if ns.inCombat() then
+        pendingAfterCombat[section] = true
+        return
+    end
+    ns.collect(section)
 end
 
-SLASH_WAYLEDGER1 = "/wayledger"
-SLASH_WAYLEDGER2 = "/wl"
-SlashCmdList.WAYLEDGER = function(msg)
-    local cmd = string.lower(string.match(msg or "", "^%s*(%S*)") or "")
-    if cmd == "probe" then
-        ns.runProbe()
-    elseif cmd == "status" then
-        printStatus()
-    else
-        printHelp()
-    end
+-- Collects a section after `delay` seconds; a newer request for the same section replaces an older one.
+function ns.requestUpdate(section, delay)
+    local token = (timerToken[section] or 0) + 1
+    timerToken[section] = token
+    after(delay or DEFAULT_DELAY, function()
+        if timerToken[section] == token then
+            runCollect(section)
+        end
+    end)
 end
 
-local frame = CreateFrame("Frame")
-frame:RegisterEvent("ADDON_LOADED")
-frame:SetScript("OnEvent", function(self, event, loadedName)
-    if event == "ADDON_LOADED" and loadedName == addonName then
-        initDB()
-        self:UnregisterEvent("ADDON_LOADED")
+-- Called on PLAYER_REGEN_ENABLED: runs what was postponed, spread out a little.
+function ns.flushAfterCombat()
+    local i = 0
+    for section in pairs(pendingAfterCombat) do
+        pendingAfterCombat[section] = nil
+        i = i + 1
+        ns.requestUpdate(section, 0.5 * i)
     end
-end)
+end
