@@ -143,7 +143,7 @@ In game: `/wl status` shows what was captured when, and `/wl snapshot` collects 
 ```
 addon/Wayledger/        the WoW addon (Lua 5.1), exactly what gets deployed
 syncer/                 Python package `wayledger`: parser, model, stats, export, CLI
-docs/data-contract.md   what the addon writes (WayledgerDB, schemaVersion 2)
+docs/data-contract.md   what the addon writes (WayledgerDB, schemaVersion 3)
 docs/data-output.md     what agents read (data/)
 docs/decisions.md       why things are the way they are
 AGENTS.md               rules for agents working in (and with) this repo
@@ -154,7 +154,7 @@ CONTRIBUTING.md         how to contribute
 
 | | |
 |---|---|
-| ✅ Addon 0.2.1 | snapshot, completed quests, event log; tested in game |
+| ✅ Addon 0.3.0 | snapshot, completed quests, event log; tested in game |
 | ✅ Syncer | validation, event archive, stats, `summary.md`, deploy |
 | 🔜 Next | level-up check with real data, more insight for agents |
 | 💤 Parked | MCP server (not needed while agents run inside the repo), quest database in the repo (agents use Wowhead for now) |

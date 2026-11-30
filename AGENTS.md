@@ -13,7 +13,7 @@ two parts with a clear boundary between them:
 └──────────────────────────┘              └──────────────────────────┘      └──────────────┘
 ```
 
-Status: **Working pipeline.** Addon 0.2.1 writes data contract v2; the syncer validates it and exports `data/`.
+Status: **Working pipeline.** Addon 0.3.0 writes data contract v3; the syncer validates it and exports `data/`.
 If a change would cross one of the boundaries described here, clarify it with the user first.
 
 ## Using the character data

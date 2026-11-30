@@ -3,9 +3,10 @@
 This document is the only source of truth for the format the addon writes and the syncer reads.
 Any change starts here and comes with a `schemaVersion` bump.
 
-Status: **schemaVersion 2 is agreed (2026-11-29) and written by addon 0.2.0–0.2.1.** schemaVersion 1 was written by addon
+Status: **schemaVersion 3 is agreed (2026-11-30) and written by addon 0.3.0.** schemaVersion 2 was written by addon
+0.2.0–0.2.1 and is migrated on load (see "Changes from schemaVersion 2"). schemaVersion 1 was written by addon
 0.1.0 and is migrated on load (see "Changes from schemaVersion 1"). schemaVersion 0 (probe) was written by
-addon 0.0.2–0.0.3. The syncer reads schemaVersion 2 only (output: `docs/data-output.md`).
+addon 0.0.2–0.0.3. The syncer reads schemaVersion 2 and 3 (output: `docs/data-output.md`).
 The fields are based on two probe runs and one test round in Forever (client 1.60.1, build 71139) and on the
 [ForeverAPI](https://github.com/zmarotrix/ForeverAPI) reference (read only, nothing copied).
 
@@ -32,18 +33,19 @@ All examples below use synthetic data.
   position is known. Maps with `mapType` below `Zone` (3: Cosmic, World, Continent) count as unknown, so `mapID` and
   the map fields are absent. This applies to `location` and to every event log entry.
 
-## schemaVersion 2
+## schemaVersion 3
 
 ### Envelope
 ```lua
 WayledgerDB = {
-  schemaVersion = 2,
-  addonVersion = "0.2.1",
+  schemaVersion = 3,
+  addonVersion = "0.3.0",
   client = { version = "1.60.1", build = "71139", buildDate = "...", tocVersion = 16001 },
   characters = {
     ["Player-0000-00000001"] = {          -- UnitGUID("player")
       snapshot = { ... },                 -- latest state, sections overwritten in place
       completedQuests = { ... },
+      moneyLedger = { earned = 0, spent = 0 },  -- lifetime money counters
       eventLog = { ... },                 -- ring buffer
     },
   },
@@ -164,6 +166,17 @@ completedQuests = { capturedAt = 1764400000, count = 524, ids = { 2, 24, 25, ...
 ```
 From `C_QuestLog.GetAllCompletedQuestIDs()`. Read once per login (deferred) and kept up to date on `QUEST_TURNED_IN`.
 
+### `moneyLedger`
+```lua
+moneyLedger = { earned = 152340, spent = 80210 }   -- copper
+```
+- On every `PLAYER_MONEY`, the addon compares `GetMoney()` with the last balance it saw in this UI session. A rise adds
+  to `earned`, a drop adds to `spent`. Counting happens immediately, also in combat (one API call).
+- At `session_start` (login or `/reload`) the balance is taken as the new baseline without counting, so money changed
+  while the addon was not running is not counted. Nothing is counted after `PLAYER_LOGOUT` because the client is
+  tearing down. If `GetMoney()` gives no number at login, counting starts at the first `PLAYER_MONEY` that does.
+- The counters only grow. They start at 0 when the ledger is created (first use with addon 0.3.0, or after a reset).
+
 ### `eventLog`
 Ring buffer of what happened while playing, for XP/h, time per level and XP per zone.
 ```lua
@@ -171,9 +184,9 @@ eventLog = {
   dropped = 0,          -- entries removed because the buffer was full
   entries = {           -- oldest first
     { t = 1764400000, type = "session_start", level = 46, xp = 14694, mapID = 1454 },
-    { t = 1764400300, type = "progress", level = 46, xp = 16100, restedXp = 5800, mapID = 1454 },
+    { t = 1764400300, type = "progress", level = 46, xp = 16100, restedXp = 5800, mapID = 1454, moneyEarned = 2400, moneySpent = 300 },
     { t = 1764400410, type = "quest_accepted", questID = 1234, level = 46, xp = 16200 },
-    { t = 1764400900, type = "quest_turned_in", questID = 1234, xpReward = 4500, moneyReward = 1200, level = 46, xp = 20700 },
+    { t = 1764400900, type = "quest_turned_in", questID = 1234, xpReward = 4500, moneyReward = 1200, level = 46, xp = 20700, moneyEarned = 2400, moneySpent = 300 },
     { t = 1764401200, type = "zone", mapID = 1411, zone = "Durotar", level = 46, xp = 21000 },
     { t = 1764402000, type = "level_up", level = 47, xp = 0 },
     { t = 1764402100, type = "death", mapID = 1411, level = 47, xp = 300 },
@@ -182,7 +195,8 @@ eventLog = {
 }
 ```
 - Every entry has `t`, `type`, `level` and `xp`, so XP rates can be computed without the snapshot.
-- `progress`: every 5 minutes while playing, only if XP or map changed. Kills are not logged one by one.
+- `progress`: every 5 minutes while playing, only if XP, map or the money counters changed. Kills are not logged one
+  by one.
 - `quest_turned_in` from `QUEST_TURNED_IN (questID, xpReward, moneyReward)`; `quest_accepted` from `QUEST_ACCEPTED`;
   `zone` from `ZONE_CHANGED_NEW_AREA`; `level_up` from `PLAYER_LEVEL_UP`; `death` from `PLAYER_DEAD`;
   `session_start` on `PLAYER_ENTERING_WORLD` (login or reload), `session_end` on `PLAYER_LOGOUT`.
@@ -196,6 +210,9 @@ eventLog = {
 - A `death` entry can follow right after `session_start` if the character died while disconnected (seen in the
   test round). It is a real death and is kept.
 - `level`, `xp`: the values when the event fired. For `quest_turned_in` that is before the reward was added.
+- `moneyEarned`, `moneySpent`: the `moneyLedger` values when the entry was logged. Absent while counting is not active
+  (no baseline yet, after logout, or addon before 0.3.0). The difference between two entries is the copper earned and
+  spent in between.
 - Capacity: 5000 entries. When full, the oldest 500 are removed at once and added to `dropped`.
   That is roughly 100+ hours of play at typical rates.
 
@@ -205,7 +222,8 @@ WoW writes SavedVariables only on `/reload`, logout or exit, so the addon keeps 
 | When | What |
 |---|---|
 | Login / reload (a few seconds deferred via `C_Timer`) | all sections, `completedQuests` |
-| `PLAYER_XP_UPDATE`, `PLAYER_LEVEL_UP`, `PLAYER_MONEY` | `progress` |
+| `PLAYER_XP_UPDATE`, `PLAYER_LEVEL_UP` | `progress` |
+| `PLAYER_MONEY` | `progress`; `moneyLedger` is counted at once (also in combat) |
 | `ZONE_CHANGED_NEW_AREA` | `location` |
 | `QUEST_ACCEPTED`, `QUEST_TURNED_IN`, `QUEST_REMOVED`, `QUEST_LOG_UPDATE` | `questLog` (debounced), `completedQuests` (add the ID) |
 | `PLAYER_EQUIPMENT_CHANGED` | `equipment` |
@@ -222,9 +240,15 @@ Debounced updates wait 2 seconds after the last event. Anything that arrives in 
 
 ### Migration
 On load, the addon upgrades older data one version at a time:
+- **2 → 3:** nothing to convert; `moneyLedger` is created on first use.
 - **1 → 2:** in `snapshot.professions.list`, `slot = "archaeology"` becomes `"firstAid"`. Everything else is kept.
 - **0 or missing:** the addon drops `probe` and starts with an empty `characters` table. Probe data is not converted.
 - Newer or unknown versions, or a migration that fails, reset `WayledgerDB` (with a chat message).
+
+### Changes from schemaVersion 2
+- New per-character `moneyLedger` (lifetime copper earned and spent).
+- New optional event log entry fields `moneyEarned`, `moneySpent`.
+- The `progress` entry is now also written when only the money counters changed.
 
 ### Changes from schemaVersion 1
 - `professions`: slot `archaeology` renamed to `firstAid`.

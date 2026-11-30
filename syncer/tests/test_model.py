@@ -85,6 +85,38 @@ def test_unsupported_and_broken_input():
     assert db.characters[0].warnings[0] == "snapshot: not a table"
 
 
+def test_schema_version_3_money_fields():
+    db = normalize(
+        {
+            "WayledgerDB": {
+                "schemaVersion": 3,
+                "characters": {
+                    "Player-1": {
+                        "moneyLedger": {"earned": 10, "spent": 2},
+                        "eventLog": {
+                            "entries": [
+                                {
+                                    "t": 1,
+                                    "type": "progress",
+                                    "level": 5,
+                                    "xp": 0,
+                                    "moneyEarned": 10,
+                                    "moneySpent": 2,
+                                }
+                            ]
+                        },
+                    }
+                },
+            }
+        }
+    )
+    (c,) = db.characters
+    assert c.events[0]["moneyEarned"] == 10 and c.events[0]["moneySpent"] == 2
+    assert db.warnings == [] and c.warnings == []
+    with pytest.raises(UnsupportedSchemaError, match="expected 2 or 3"):
+        normalize({"WayledgerDB": {"schemaVersion": 4}})
+
+
 def test_item_name():
     assert item_name("|cnIQ2:|Hitem:7::::|h[Hood]|h|r") == "Hood"
     assert item_name("garbage") is None

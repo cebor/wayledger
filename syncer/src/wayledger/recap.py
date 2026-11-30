@@ -42,11 +42,17 @@ def day_window(day: date) -> tuple[int, int]:
 
 
 def _boundary(t: int, kind: str, earlier: list[dict[str, Any]]) -> dict[str, Any]:
-    """Day-boundary entry carrying level, xp and mapID from the entries before it."""
+    """Day-boundary entry carrying level, xp, money counters and mapID from the entries before it."""
     entry: dict[str, Any] = {"t": t, "type": kind, "dayBoundary": True}
     xp_entry = next((e for e in reversed(earlier) if "level" in e and "xp" in e), None)
     if xp_entry is not None:
         entry["level"], entry["xp"] = xp_entry["level"], xp_entry["xp"]
+    money_entry = next(
+        (e for e in reversed(earlier) if "moneyEarned" in e and "moneySpent" in e), None
+    )
+    if money_entry is not None:
+        entry["moneyEarned"] = money_entry["moneyEarned"]
+        entry["moneySpent"] = money_entry["moneySpent"]
     for e in reversed(earlier):
         if "mapID" in e:
             if e["mapID"] not in COARSE_MAP_IDS:
@@ -168,6 +174,23 @@ def _timeline(r: DayRecap) -> list[str]:
     return lines
 
 
+def _signed_money(copper: int) -> str:
+    return ("-" if copper < 0 else "+") + _money(abs(copper))
+
+
+def _gold_line(t: dict[str, Any]) -> str:
+    earned, spent, quest = t["moneyEarned"], t["moneySpent"], t["questMoney"]
+    if earned is None or spent is None:
+        return f"- Gold earned: not logged (needs addon 0.3.0); quest rewards {_money(quest)}"
+    parts = f"quest rewards {_money(quest)}"
+    if earned >= quest:
+        parts += f", loot/sales/other {_money(earned - quest)}"
+    return (
+        f"- Gold earned {_money(earned)} ({parts}), spent {_money(spent)}, "
+        f"net {_signed_money(earned - spent)}"
+    )
+
+
 def _render_character(r: DayRecap) -> list[str]:
     t = r.stats["totals"]
     lines = [
@@ -184,6 +207,7 @@ def _render_character(r: DayRecap) -> list[str]:
             f"- Quests turned in {t['questsTurnedIn']} ({_num(t['questXp'])} XP, "
             f"{_money(t['questMoney'])}), accepted {r.quests_accepted}"
         ),
+        _gold_line(t),
         f"- Deaths {t['deaths']}",
     ]
     if not t["xpExact"]:
@@ -209,13 +233,26 @@ def _render_character(r: DayRecap) -> list[str]:
                 _xp(s["xp"], s["xpExact"]),
                 _num(s["xpPerHour"]),
                 s["questsTurnedIn"],
+                _money(s["moneyEarned"]),
                 s["deaths"],
                 ", ".join(notes),
             ]
         )
     lines += ["", "### Sessions", ""]
     lines += _table(
-        ["Start", "End", "Played", "Level", "XP", "XP/h", "Quests", "Deaths", "Note"], rows
+        [
+            "Start",
+            "End",
+            "Played",
+            "Level",
+            "XP",
+            "XP/h",
+            "Quests",
+            "Gold earned",
+            "Deaths",
+            "Note",
+        ],
+        rows,
     )
 
     if r.stats["zones"]:
@@ -227,11 +264,12 @@ def _render_character(r: DayRecap) -> list[str]:
                 _xp(z["xp"], z["xpExact"]),
                 _num(z["xpPerHour"]),
                 z["questsTurnedIn"],
+                _money(z["moneyEarned"]),
                 z["deaths"],
             ]
             for z in r.stats["zones"]
         ]
-        lines += _table(["Zone", "Time", "XP", "XP/h", "Quests", "Deaths"], rows)
+        lines += _table(["Zone", "Time", "XP", "XP/h", "Quests", "Gold earned", "Deaths"], rows)
 
     timeline = _timeline(r)
     if timeline:

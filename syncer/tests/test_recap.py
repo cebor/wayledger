@@ -98,6 +98,7 @@ def test_cli_recap(tmp_path, capsys):
         "quest accepted: 801",
         "07:26 level up: 12",
         "08:13 died in Durotar (level 12)",
+        "- Gold earned: not logged (needs addon 0.3.0); quest rewards 0g 15s 0c",
     ):
         assert expected in out
     assert out.count("zone: Durotar") == 1
@@ -128,3 +129,45 @@ def test_timeline_quest_ids_and_instance_deaths(tmp_path):
     assert "quest turned in: 82084 (+4 017 XP)" in out
     assert "00:04 died in Zul'Farrak (level 46)" in out
     assert "00:06 died in Tanaris (level 46)" in out
+
+
+def test_gold_line(tmp_path):
+    char = tmp_path / "characters" / "X_1"
+    char.mkdir(parents=True)
+    (tmp_path / "index.json").write_text(
+        json.dumps({"characters": {"g": {"directory": "X_1", "name": "X"}}})
+    )
+    entries = [
+        _e(M + 60, "session_start", 46, 0, mapID=1446, moneyEarned=0, moneySpent=0),
+        _e(
+            M + 120,
+            "quest_turned_in",
+            46,
+            0,
+            questID=1,
+            moneyReward=3000,
+            moneyEarned=0,
+            moneySpent=0,
+        ),
+        _e(M + 400, "progress", 46, 100, mapID=1446, moneyEarned=10000, moneySpent=2000),
+        _e(M + 600, "session_end", 46, 100, mapID=1446, moneyEarned=10000, moneySpent=2000),
+    ]
+    (char / "events.json").write_text(json.dumps({"entries": entries}))
+    out = render_day(tmp_path, date(2025, 11, 29))
+    assert (
+        "- Gold earned 1g 0s 0c (quest rewards 0g 30s 0c, loot/sales/other 0g 70s 0c), "
+        "spent 0g 20s 0c, net +0g 80s 0c"
+    ) in out
+    assert "| Gold earned |" in out
+
+
+def test_gold_split_at_midnight():
+    ev = [
+        _e(M - 600, "session_start", 5, 0, mapID=1411, moneyEarned=100, moneySpent=0),
+        _e(M + 600, "session_end", 5, 0, mapID=1411, moneyEarned=500, moneySpent=0),
+    ]
+    before = build_day(ev, {}, {}, date(2025, 11, 28), "X")
+    after = build_day(ev, {}, {}, date(2025, 11, 29), "X")
+    assert before.stats["totals"]["moneyEarned"] == 0
+    assert after.stats["totals"]["moneyEarned"] == 400
+    assert compute(ev)["totals"]["moneyEarned"] == 400

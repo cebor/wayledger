@@ -66,7 +66,24 @@ def xp_between(
 
 
 def _bucket() -> dict[str, Any]:
-    return {"timeSec": 0, "xp": 0, "xpExact": True, "deaths": 0, "questsTurnedIn": 0}
+    return {
+        "timeSec": 0,
+        "xp": 0,
+        "xpExact": True,
+        "deaths": 0,
+        "questsTurnedIn": 0,
+        "moneyEarned": None,
+        "moneySpent": None,
+    }
+
+
+def _add_money(target: dict[str, Any], earned: int, spent: int) -> None:
+    target["moneyEarned"] = (target["moneyEarned"] or 0) + earned
+    target["moneySpent"] = (target["moneySpent"] or 0) + spent
+
+
+def _opt_sum(a: int | None, b: int | None) -> int | None:
+    return None if a is None and b is None else (a or 0) + (b or 0)
 
 
 def _per_hour(xp: int, seconds: int) -> int | None:
@@ -96,11 +113,16 @@ def compute(
         "questMoney": 0,
         "deaths": 0,
         "levelUps": 0,
+        "moneyEarned": None,
+        "moneySpent": None,
     }
     sessions: list[dict[str, Any]] = []
     # Last entry with level and xp. It carries over segment boundaries, so XP gained between two
     # segments (e.g. while reconnecting) still counts, but that gap is not play time.
     anchor: dict[str, Any] | None = None
+    # Last entry with money counters. Like the XP anchor it carries over segment boundaries; the counters
+    # do not move while the addon is not running.
+    money_anchor: dict[str, Any] | None = None
 
     for seg in _segments(events):
         entries = seg.entries
@@ -113,6 +135,8 @@ def compute(
             "questsTurnedIn": 0,
             "deaths": 0,
             "segments": 1,
+            "moneyEarned": None,
+            "moneySpent": None,
         }
         first_xp = next((e for e in entries if _has_xp(e)), None)
         last_xp = next((e for e in reversed(entries) if _has_xp(e)), None)
@@ -143,6 +167,20 @@ def compute(
                 # On a contradiction (XP went down) keep the old anchor; a fresh login is trusted.
                 if gain is not None or anchor is None or e["type"] == "session_start":
                     anchor = e
+            if "moneyEarned" in e and "moneySpent" in e:
+                if money_anchor is not None:
+                    earned = e["moneyEarned"] - money_anchor["moneyEarned"]
+                    spent = e["moneySpent"] - money_anchor["moneySpent"]
+                    # Counters only grow; a drop means the ledger was reset.
+                    if earned >= 0 and spent >= 0:
+                        targets = [totals, stat]
+                        if map_id is not None:
+                            targets.append(zones.setdefault(map_id, _bucket()))
+                        if "level" in money_anchor:
+                            targets.append(levels.setdefault(money_anchor["level"], _bucket()))
+                        for t in targets:
+                            _add_money(t, earned, spent)
+                money_anchor = e  # always re-anchor, also after a reset
             if "mapID" in e:
                 map_id = None if e["mapID"] in COARSE_MAP_IDS else e["mapID"]
             here = [zones.setdefault(map_id, _bucket())] if map_id is not None else []
@@ -172,6 +210,8 @@ def compute(
             last["questsTurnedIn"] += stat["questsTurnedIn"]
             last["deaths"] += stat["deaths"]
             last["segments"] += 1
+            last["moneyEarned"] = _opt_sum(last["moneyEarned"], stat["moneyEarned"])
+            last["moneySpent"] = _opt_sum(last["moneySpent"], stat["moneySpent"])
             last["activeTimeSec"] += stat["end"] - stat["start"]
         else:
             stat["activeTimeSec"] = stat["end"] - stat["start"]

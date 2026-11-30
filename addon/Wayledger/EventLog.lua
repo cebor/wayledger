@@ -5,7 +5,7 @@ local CAPACITY = 5000
 local DROP_BATCH = 500
 local PROGRESS_INTERVAL = 300 -- seconds
 
-local last = {} -- level, xp, mapID of the last logged entry (for the progress ticker)
+local last = {} -- level, xp, mapID and money counters of the last logged entry (for the progress ticker)
 
 local function trim(log)
     local entries = log.entries
@@ -19,6 +19,57 @@ local function trim(log)
     end
     log.entries = keep
     log.dropped = (tonumber(log.dropped) or 0) + DROP_BATCH
+end
+
+-- Money ledger (data contract, moneyLedger): lifetime copper earned and spent, counted from PLAYER_MONEY.
+local moneyBalance -- last GetMoney() seen in this UI session; nil = not counting
+
+local function ledger(char)
+    local l = char.moneyLedger
+    if type(l) ~= "table" or type(l.earned) ~= "number" or type(l.spent) ~= "number" then
+        l = { earned = 0, spent = 0 }
+        char.moneyLedger = l
+    end
+    return l
+end
+
+-- earned, spent while counting is active; nil otherwise.
+local function moneyCounters(char)
+    if moneyBalance == nil or not char then
+        return nil, nil
+    end
+    local l = ledger(char)
+    return l.earned, l.spent
+end
+
+-- Login/reload: new baseline without counting (money may have changed while the addon was not running).
+function ns.resetMoneyBaseline()
+    local money = ns.get("GetMoney")
+    moneyBalance = type(money) == "number" and money or nil
+end
+
+-- Logout: the client is tearing down; stop counting.
+function ns.stopMoneyTracking()
+    moneyBalance = nil
+end
+
+-- PLAYER_MONEY: counts the change since the last known balance.
+function ns.trackMoney()
+    local char = ns.character()
+    local money = ns.get("GetMoney")
+    if not char or type(money) ~= "number" then
+        return
+    end
+    if moneyBalance ~= nil then
+        local l = ledger(char)
+        local delta = money - moneyBalance
+        if delta > 0 then
+            l.earned = l.earned + delta
+        elseif delta < 0 then
+            l.spent = l.spent - delta
+        end
+    end
+    moneyBalance = money
 end
 
 -- Appends an entry. `fields` may set level/xp itself (e.g. level_up); otherwise they are read now.
@@ -38,10 +89,12 @@ function ns.log(entryType, fields)
             entry[key] = nil
         end
     end
+    entry.moneyEarned, entry.moneySpent = moneyCounters(char)
     local entries = char.eventLog.entries
     entries[#entries + 1] = entry
     trim(char.eventLog)
     last.level, last.xp = entry.level, entry.xp
+    last.moneyEarned, last.moneySpent = entry.moneyEarned, entry.moneySpent
     if entry.mapID ~= nil then
         last.mapID = entry.mapID
     end
@@ -71,7 +124,14 @@ local function progressTick()
     local level = ns.get("UnitLevel", "player")
     local xp = ns.get("UnitXP", "player")
     local mapID = ns.currentMapID()
-    if level == last.level and xp == last.xp and mapID == last.mapID then
+    local earned, spent = moneyCounters(ns.character())
+    if
+        level == last.level
+        and xp == last.xp
+        and mapID == last.mapID
+        and earned == last.moneyEarned
+        and spent == last.moneySpent
+    then
         return
     end
     local ok, rested = ns.call("GetXPExhaustion")

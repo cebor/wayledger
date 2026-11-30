@@ -36,6 +36,7 @@ handlers.PLAYER_ENTERING_WORLD = function(isInitialLogin, isReloadingUi)
     if not (isInitialLogin or isReloadingUi) then
         return
     end
+    ns.resetMoneyBaseline()
     ns.log("session_start", { mapID = ns.currentMapID() })
     for i, section in ipairs(ns.SECTIONS) do
         ns.requestUpdate(section, LOGIN_DELAY + (i - 1) * LOGIN_SPREAD)
@@ -91,6 +92,11 @@ handlers.PLAYER_LOGOUT = function()
         fields.fromSnapshot = fromSnapshot
     end
     ns.log("session_end", fields)
+    ns.stopMoneyTracking()
+end
+
+handlers.PLAYER_MONEY = function()
+    ns.trackMoney()
 end
 
 handlers.PLAYER_REGEN_ENABLED = function()
@@ -194,6 +200,12 @@ local function printStatus()
     end
     local size, dropped = ns.eventLogSize()
     ns.print(string.format("event log: %d entries, %d dropped", size, dropped))
+    local ledger = char.moneyLedger
+    if type(ledger) == "table" and type(ledger.earned) == "number" and type(ledger.spent) == "number" then
+        ns.print(string.format("money ledger: earned %d, spent %d copper", ledger.earned, ledger.spent))
+    else
+        ns.print("money ledger: none yet")
+    end
 end
 
 local function snapshotNow()

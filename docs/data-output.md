@@ -4,7 +4,7 @@ What `wayledger sync` writes for agents. Agents read only this folder, never the
 `data/` is gitignored because it holds private character data. All examples use synthetic data.
 
 Format version: `dataFormatVersion = 1` (in every JSON file). It changes when this layout changes in a way
-readers have to adapt to. Input: data contract schemaVersion 2 (`docs/data-contract.md`).
+readers have to adapt to. Input: data contract schemaVersion 2 or 3 (`docs/data-contract.md`).
 
 ## Layout
 ```
@@ -76,22 +76,26 @@ Data preparation only, no strategy. Rules:
 - XP is the sum of the differences between consecutive entries with `level` and `xp`, including across session gaps.
   Values that would make XP go down are skipped (e.g. a torn-down client on logout). Across a level-up, XP is exact
   only if `xpMaxByLevel` knows the old level; otherwise it is a lower bound and `xpExact` is `false`.
+- Gold is the sum of the differences of `moneyEarned`/`moneySpent` between consecutive entries that have them,
+  including across session gaps, attributed like XP (map at the earlier entry, level of the earlier entry). A drop
+  (reset ledger) is skipped. `null` = not measured (addon before 0.3.0).
 - A play session without `session_end` (client crash) has `endedBy = "unknown"` and ends at its last entry.
 
 ```json
 {
   "totals": { "activeTimeSec": 5180, "xp": 3100, "xpExact": false, "xpPerHour": 2154, "sessions": 1,
               "questsTurnedIn": 1, "questXp": 700, "questMoney": 1500, "deaths": 1, "levelUps": 1,
-              "firstEvent": 1764400000, "lastEvent": 1764405200 },
+              "moneyEarned": null, "moneySpent": null, "firstEvent": 1764400000, "lastEvent": 1764405200 },
   "sessions": [ { "start": 1764400000, "end": 1764405200, "startIso": "...", "endIso": "...", "activeTimeSec": 5180,
                   "segments": 2, "endedBy": "logout", "startLevel": 11, "endLevel": 12, "xp": 3100,
-                  "xpExact": false, "xpPerHour": 2154, "questsTurnedIn": 1, "deaths": 1 } ],
+                  "xpExact": false, "xpPerHour": 2154, "questsTurnedIn": 1, "deaths": 1,
+                  "moneyEarned": null, "moneySpent": null } ],
   "zones": [ { "mapID": 1411, "name": "Durotar", "timeSec": 5176, "xp": 3100, "xpExact": false, "xpPerHour": 2156,
-               "questsTurnedIn": 1, "deaths": 1 } ],
+               "questsTurnedIn": 1, "deaths": 1, "moneyEarned": null, "moneySpent": null } ],
   "levels": [ { "level": 11, "timeSec": 1200, "xp": 1400, "xpExact": false, "xpPerHour": 4200,
-                "questsTurnedIn": 1, "deaths": 0 },
+                "questsTurnedIn": 1, "deaths": 0, "moneyEarned": null, "moneySpent": null },
               { "level": 12, "reachedAt": 1764401200, "timeSec": 3980, "xp": 1700, "xpExact": true,
-                "xpPerHour": 1538, "questsTurnedIn": 0, "deaths": 1 } ]
+                "xpPerHour": 1538, "questsTurnedIn": 0, "deaths": 1, "moneyEarned": null, "moneySpent": null } ]
 }
 ```
 The example is `compute` on the test fixture with `xpMaxByLevel = { 12: 8800 }`. `xpPerHour` is `null` below one

@@ -1,4 +1,4 @@
-"""Validation and normalization of ``WayledgerDB`` (data contract, schemaVersion 2).
+"""Validation and normalization of ``WayledgerDB`` (data contract, schemaVersion 2 and 3).
 
 The input is untrusted (parsed SavedVariables). Validation is tolerant: a field with the wrong type is
 dropped and reported as a warning, a broken section or entry is dropped, and nothing raises for bad data.
@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSIONS = (2, 3)
 
 type Checker = Callable[[Any, str, list[str]], Any]
 _DROP = object()  # returned by checkers for invalid values
@@ -328,6 +328,8 @@ _EVENT = record(
         "questID": _int,
         "xpReward": _int,
         "moneyReward": _int,
+        "moneyEarned": _int,
+        "moneySpent": _int,
         "fromSnapshot": list_of(_str),
     }
 )
@@ -430,9 +432,9 @@ def normalize(saved: dict[str, Any]) -> Database:
     if not isinstance(db, dict):
         raise UnsupportedSchemaError("WayledgerDB not found in the file")
     version = db.get("schemaVersion")
-    if version != SCHEMA_VERSION:
+    if version not in SCHEMA_VERSIONS:
         raise UnsupportedSchemaError(
-            f"schemaVersion {version!r} is not supported (expected {SCHEMA_VERSION}); "
+            f"schemaVersion {version!r} is not supported (expected 2 or 3); "
             "update the addon (wayledger deploy) and /reload"
         )
     warnings: list[str] = []

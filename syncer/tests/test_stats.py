@@ -97,3 +97,45 @@ def test_coarse_map_counts_as_unknown():
     s = compute(ev)
     assert [(z["mapID"], z["timeSec"], z["xp"]) for z in s["zones"]] == [(1411, 600, 300)]
     assert s["totals"]["deaths"] == 1
+
+
+def _money_event(t, kind, earned, spent, **extra):
+    return {
+        "t": t,
+        "type": kind,
+        "level": 5,
+        "xp": 0,
+        "moneyEarned": earned,
+        "moneySpent": spent,
+        **extra,
+    }
+
+
+def test_money_counters():
+    ev = [
+        _money_event(0, "session_start", 100, 0, mapID=1411),
+        _money_event(600, "progress", 600, 50, mapID=1411),
+        _money_event(700, "zone", 600, 50, mapID=1412),
+        _money_event(1300, "session_end", 900, 450, mapID=1412),
+    ]
+    s = compute(ev)
+    assert (s["totals"]["moneyEarned"], s["totals"]["moneySpent"]) == (800, 450)
+    zones = {z["mapID"]: (z["moneyEarned"], z["moneySpent"]) for z in s["zones"]}
+    assert zones == {1411: (500, 50), 1412: (300, 400)}
+    (session,) = s["sessions"]
+    assert (session["moneyEarned"], session["moneySpent"]) == (800, 450)
+    assert s["levels"][0]["moneyEarned"] == 800
+
+
+def test_money_counter_reset_is_skipped():
+    ev = [
+        _money_event(0, "session_start", 900, 0),
+        _money_event(600, "session_start", 10, 0),
+        _money_event(1200, "session_end", 60, 0),
+    ]
+    assert compute(ev)["totals"]["moneyEarned"] == 50
+
+
+def test_money_not_measured_without_counters():
+    t = compute(events())["totals"]
+    assert t["moneyEarned"] is None and t["moneySpent"] is None
