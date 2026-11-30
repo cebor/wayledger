@@ -23,6 +23,82 @@ end
 
 -- Money ledger (data contract, moneyLedger): lifetime copper earned and spent, counted from PLAYER_MONEY.
 local moneyBalance -- last GetMoney() seen in this UI session; nil = not counting
+local MONEY_GRACE = 2 -- seconds a window still counts after it closed
+local MONEY_OPEN_MAX = 600 -- seconds an open window counts at most (a missed close event)
+local moneyContext -- { kind = "vendor", untilTime = GetTime() limit }; nil = none
+local repairUntil = 0
+local pendingIn, pendingOut = {}, {} -- categorized copper since the last logged entry
+
+local function now()
+    local t = ns.get("GetTime")
+    return type(t) == "number" and t or nil
+end
+
+-- Money categories (data contract, moneyLedger): the interaction window open when the balance changes.
+function ns.openMoneyContext(kind)
+    local t = now()
+    moneyContext = t and { kind = kind, untilTime = t + MONEY_OPEN_MAX } or nil
+end
+
+-- Window closed; repeated close events keep the first limit.
+function ns.closeMoneyContext(kind)
+    if moneyContext and moneyContext.kind == kind then
+        local t = now()
+        moneyContext.untilTime = t and math.min(moneyContext.untilTime, t + MONEY_GRACE) or 0
+    end
+end
+
+-- One-shot trigger (QUEST_TURNED_IN).
+function ns.markMoneyContext(kind)
+    local t = now()
+    moneyContext = t and { kind = kind, untilTime = t + MONEY_GRACE } or nil
+end
+
+local function moneyCategory(delta)
+    local t = now()
+    if not t or not moneyContext or t > moneyContext.untilTime then
+        return "other"
+    end
+    if moneyContext.kind == "vendor" and delta < 0 and t <= repairUntil then
+        return "repair"
+    end
+    return moneyContext.kind
+end
+
+local INTERACTION_KINDS = {
+    TradePartner = "trade",
+    Merchant = "vendor",
+    TaxiNode = "flight",
+    Trainer = "training",
+    MailInfo = "mail",
+    Auctioneer = "auction",
+}
+local kindByType -- Enum.PlayerInteractionType value -> category, built on first use
+
+-- Category for a PLAYER_INTERACTION_MANAGER_FRAME_SHOW/HIDE type, or nil.
+function ns.interactionKind(interactionType)
+    if not kindByType then
+        kindByType = {}
+        local enum = ns.resolve("Enum.PlayerInteractionType")
+        if type(enum) == "table" then
+            for name, kind in pairs(INTERACTION_KINDS) do
+                local value = enum[name]
+                if type(value) == "number" then
+                    kindByType[value] = kind
+                end
+            end
+        end
+    end
+    return kindByType[interactionType]
+end
+
+-- Missing API: no repair category, repair-all drops count as vendor.
+ns.get("hooksecurefunc", "RepairAllItems", function()
+    local t = now()
+    if t then
+        repairUntil = t + MONEY_GRACE
+    end
+end)
 
 local function ledger(char)
     local l = char.moneyLedger
@@ -46,6 +122,7 @@ end
 function ns.resetMoneyBaseline()
     local money = ns.get("GetMoney")
     moneyBalance = type(money) == "number" and money or nil
+    pendingIn, pendingOut = {}, {}
 end
 
 -- Logout: the client is tearing down; stop counting.
@@ -67,6 +144,11 @@ function ns.trackMoney()
             l.earned = l.earned + delta
         elseif delta < 0 then
             l.spent = l.spent - delta
+        end
+        if delta ~= 0 then
+            local cat = moneyCategory(delta)
+            local p = delta > 0 and pendingIn or pendingOut
+            p[cat] = (p[cat] or 0) + math.abs(delta)
         end
     end
     moneyBalance = money
@@ -90,6 +172,15 @@ function ns.log(entryType, fields)
         end
     end
     entry.moneyEarned, entry.moneySpent = moneyCounters(char)
+    if entry.moneyEarned ~= nil then
+        if next(pendingIn) then
+            entry.moneyIn = pendingIn
+        end
+        if next(pendingOut) then
+            entry.moneyOut = pendingOut
+        end
+    end
+    pendingIn, pendingOut = {}, {} -- fresh tables: the old ones may now belong to the entry
     local entries = char.eventLog.entries
     entries[#entries + 1] = entry
     trim(char.eventLog)

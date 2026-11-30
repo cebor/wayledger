@@ -3,10 +3,11 @@
 This document is the only source of truth for the format the addon writes and the syncer reads.
 Any change starts here and comes with a `schemaVersion` bump.
 
-Status: **schemaVersion 3 is agreed (2026-11-30) and written by addon 0.3.0, 0.4.0 and 0.5.0.** schemaVersion 2 was
+Status: **schemaVersion 4 is agreed (2026-11-30) and written by addon 0.6.0.** schemaVersion 3 was written by addon
+0.3.0–0.5.0 and is migrated on load (nothing to convert, see "Changes from schemaVersion 3"). schemaVersion 2 was
 written by addon 0.2.0–0.2.1 and is migrated on load (see "Changes from schemaVersion 2"). schemaVersion 1 was
 written by addon 0.1.0 and is migrated on load (see "Changes from schemaVersion 1"). schemaVersion 0 (probe) was
-written by addon 0.0.2–0.0.3. The syncer reads schemaVersion 2 and 3 (output: `docs/data-output.md`).
+written by addon 0.0.2–0.0.3. The syncer reads schemaVersion 2, 3 and 4 (output: `docs/data-output.md`).
 The fields are based on two probe runs and one test round in Forever (client 1.60.1, build 71139) and on the
 [ForeverAPI](https://github.com/zmarotrix/ForeverAPI) reference (read only, nothing copied).
 
@@ -33,13 +34,13 @@ All examples below use synthetic data.
   position is known. Maps with `mapType` below `Zone` (3: Cosmic, World, Continent) count as unknown, so `mapID` and
   the map fields are absent. This applies to `location` and to every event log entry.
 
-## schemaVersion 3
+## schemaVersion 4
 
 ### Envelope
 ```lua
 WayledgerDB = {
-  schemaVersion = 3,
-  addonVersion = "0.3.0",
+  schemaVersion = 4,
+  addonVersion = "0.6.0",
   client = { version = "1.60.1", build = "71139", buildDate = "...", tocVersion = 16001 },
   characters = {
     ["Player-0000-00000001"] = {          -- UnitGUID("player")
@@ -179,6 +180,25 @@ moneyLedger = { earned = 152340, spent = 80210 }   -- copper
   tearing down. If `GetMoney()` gives no number at login, counting starts at the first `PLAYER_MONEY` that does.
 - The counters only grow. They start at 0 when the ledger is created (first use with addon 0.3.0, or after a reset).
 
+#### Money categories
+Each `PLAYER_MONEY` change gets the category of the interaction window open at that moment. A window still counts
+2 seconds after it closed; an open window counts at most 600 seconds (in case its close event was missed).
+
+|Category|Window / trigger|
+|---|---|
+|`quest`|`QUEST_COMPLETE` … `QUEST_FINISHED`, and 2 s after `QUEST_TURNED_IN`|
+|`loot`|`LOOT_READY`/`LOOT_OPENED` … `LOOT_CLOSED`|
+|`vendor`|`PLAYER_INTERACTION_MANAGER_FRAME_SHOW/HIDE` with `Enum.PlayerInteractionType.Merchant` (purchases, sales, buyback, single-item repairs)|
+|`repair`|money drop at an open merchant within 2 s after `RepairAllItems()` (post-hook)|
+|`training`|interaction `Trainer`|
+|`flight`|interaction `TaxiNode`|
+|`mail`|interaction `MailInfo` (taking money, postage, sending money, COD)|
+|`auction`|interaction `Auctioneer`|
+|`trade`|interaction `TradePartner`|
+|`other`|no window known (e.g. guild bank, barber, money without loot window)|
+
+`MAIL_CLOSED` never fired in the ForeverAPI live data, hence the interaction-manager events.
+
 ### `eventLog`
 Ring buffer of what happened while playing, for XP/h, time per level and XP per zone.
 ```lua
@@ -186,7 +206,7 @@ eventLog = {
   dropped = 0,          -- entries removed because the buffer was full
   entries = {           -- oldest first
     { t = 1764400000, type = "session_start", level = 46, xp = 14694, mapID = 1454 },
-    { t = 1764400300, type = "progress", level = 46, xp = 16100, restedXp = 5800, mapID = 1454, moneyEarned = 2400, moneySpent = 300 },
+    { t = 1764400300, type = "progress", level = 46, xp = 16100, restedXp = 5800, mapID = 1454, moneyEarned = 2400, moneySpent = 300, moneyIn = { loot = 2100 }, moneyOut = { repair = 300 } },
     { t = 1764400410, type = "quest_accepted", questID = 1234, level = 46, xp = 16200 },
     { t = 1764400900, type = "quest_turned_in", questID = 1234, xpReward = 4500, moneyReward = 1200, level = 46, xp = 20700, moneyEarned = 2400, moneySpent = 300 },
     { t = 1764401200, type = "zone", mapID = 1411, zone = "Durotar", level = 46, xp = 21000 },
@@ -215,6 +235,11 @@ eventLog = {
 - `moneyEarned`, `moneySpent`: the `moneyLedger` values when the entry was logged. Absent while counting is not active
   (no baseline yet, after logout, or addon before 0.3.0). The difference between two entries is the copper earned and
   spent in between.
+- `moneyIn`, `moneyOut`: `{ [category] = copper }` (see *Money categories*), the categorized money counted **since the
+  previous logged entry**. Only categories with a non-zero amount; absent when nothing was counted or counting is not
+  active. Within one addon session, for consecutive entries `a`, `b` with counters:
+  `sum(b.moneyIn) == b.moneyEarned - a.moneyEarned` (the same for `moneyOut` and `moneySpent`). Pending amounts reset
+  at `session_start`.
 - Capacity: 5000 entries. When full, the oldest 500 are removed at once and added to `dropped`.
   That is roughly 100+ hours of play at typical rates.
 
@@ -232,6 +257,7 @@ WoW writes SavedVariables only on `/reload`, logout or exit, so the addon keeps 
 | `BAG_UPDATE_DELAYED` | `bags` (debounced) |
 | `TRAIT_CONFIG_UPDATED`, `PLAYER_TALENT_UPDATE`, `PLAYER_SPECIALIZATION_CHANGED` | `talents` |
 | `SKILL_LINES_CHANGED` | `professions`, `skills` |
+| `PLAYER_INTERACTION_MANAGER_FRAME_SHOW/HIDE`, `LOOT_*`, `QUEST_COMPLETE/FINISHED` | money category context (no section) |
 | `PLAYER_LOGOUT` | `location`, `progress` (cheap calls only; nothing deferred is possible here; skipped if the values are not plausible, see `eventLog`) |
 
 Debounced updates wait 2 seconds after the last event. Anything that arrives in combat waits until
@@ -244,10 +270,14 @@ Debounced updates wait 2 seconds after the last event. Anything that arrives in 
 
 ### Migration
 On load, the addon upgrades older data one version at a time:
+- **3 → 4:** nothing to convert; `moneyIn`/`moneyOut` appear on new entries.
 - **2 → 3:** nothing to convert; `moneyLedger` is created on first use.
 - **1 → 2:** in `snapshot.professions.list`, `slot = "archaeology"` becomes `"firstAid"`. Everything else is kept.
 - **0 or missing:** the addon drops `probe` and starts with an empty `characters` table. Probe data is not converted.
 - Newer or unknown versions, or a migration that fails, reset `WayledgerDB` (with a chat message).
+
+### Changes from schemaVersion 3
+- New optional event log entry fields `moneyIn`, `moneyOut` (categorized money since the previous entry).
 
 ### Changes from schemaVersion 2
 - New per-character `moneyLedger` (lifetime copper earned and spent).

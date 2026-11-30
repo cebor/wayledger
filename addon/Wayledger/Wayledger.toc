@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Wayledger
 ## Notes: Records character progress for local analysis.
-## Version: 0.5.0
+## Version: 0.6.0
 ## SavedVariables: WayledgerDB, WayledgerSettings
 ## X-License: MIT
 

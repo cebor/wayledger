@@ -123,6 +123,7 @@ handlers.QUEST_ACCEPTED = function(a, b)
 end
 
 handlers.QUEST_TURNED_IN = function(questID, xpReward, moneyReward)
+    ns.markMoneyContext("quest")
     if type(questID) ~= "number" then
         return
     end
@@ -145,6 +146,41 @@ end
 
 handlers.PLAYER_DEAD = function()
     ns.log("death", { mapID = ns.currentMapID() })
+end
+
+-- Money category context (data contract, "Money categories"). Cheap; also runs in combat.
+handlers.PLAYER_INTERACTION_MANAGER_FRAME_SHOW = function(interactionType)
+    local kind = ns.interactionKind(interactionType)
+    if kind then
+        ns.openMoneyContext(kind)
+    end
+end
+
+handlers.PLAYER_INTERACTION_MANAGER_FRAME_HIDE = function(interactionType)
+    local kind = ns.interactionKind(interactionType)
+    if kind then
+        ns.closeMoneyContext(kind)
+    end
+end
+
+handlers.LOOT_READY = function()
+    ns.openMoneyContext("loot")
+end
+
+handlers.LOOT_OPENED = function()
+    ns.openMoneyContext("loot")
+end
+
+handlers.LOOT_CLOSED = function()
+    ns.closeMoneyContext("loot")
+end
+
+handlers.QUEST_COMPLETE = function()
+    ns.openMoneyContext("quest")
+end
+
+handlers.QUEST_FINISHED = function()
+    ns.closeMoneyContext("quest")
 end
 
 local frame = CreateFrame("Frame")

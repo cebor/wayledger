@@ -1,9 +1,9 @@
 -- Wayledger core: shared helpers, SavedVariables setup and migration, update scheduling.
--- Boundaries: see AGENTS.md. Data format: see docs/data-contract.md (schemaVersion 3).
+-- Boundaries: see AGENTS.md. Data format: see docs/data-contract.md (schemaVersion 4).
 local addonName, ns = ...
 ns.name = addonName
-ns.SCHEMA_VERSION = 3
-ns.ADDON_VERSION = "0.5.0"
+ns.SCHEMA_VERSION = 4
+ns.ADDON_VERSION = "0.6.0"
 ns.HELP = "commands: /wl status, /wl snapshot, /wl show, /wl minimap, /wl route"
 
 local MAX_ERROR = 200
@@ -123,6 +123,8 @@ local MIGRATIONS = {
     end,
     -- 3 adds moneyLedger and money counters on event entries; nothing to convert.
     [2] = function() end,
+    -- 4 adds moneyIn/moneyOut on event entries; nothing to convert.
+    [3] = function() end,
 }
 
 local function migrate(db)
