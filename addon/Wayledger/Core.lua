@@ -3,7 +3,8 @@
 local addonName, ns = ...
 ns.name = addonName
 ns.SCHEMA_VERSION = 3
-ns.ADDON_VERSION = "0.4.0"
+ns.ADDON_VERSION = "0.5.0"
+ns.HELP = "commands: /wl status, /wl snapshot, /wl show, /wl minimap, /wl route"
 
 local MAX_ERROR = 200
 
@@ -192,6 +193,7 @@ local function after(delay, fn)
         fn() -- no C_Timer: run now
     end
 end
+ns.after = after
 
 local function runCollect(section)
     if ns.inCombat() then

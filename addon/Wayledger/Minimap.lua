@@ -3,7 +3,6 @@
 local _, ns = ...
 
 local DEFAULT_ANGLE = 225
-local HELP = "commands: /wl status, /wl snapshot, /wl show, /wl minimap"
 
 local button
 
@@ -20,6 +19,16 @@ function ns.initSettings()
     end
     if type(m.hidden) ~= "boolean" then
         m.hidden = false
+    end
+    if type(WayledgerSettings.route) ~= "table" then
+        WayledgerSettings.route = {}
+    end
+    local r = WayledgerSettings.route
+    if type(r.hidden) ~= "boolean" then
+        r.hidden = false
+    end
+    if type(r.left) ~= "number" or type(r.top) ~= "number" then
+        r.left, r.top = nil, nil
     end
 end
 
@@ -49,6 +58,9 @@ local function openMenu(owner)
         root:CreateButton("Stats window", function()
             ns.toggleWindow()
         end)
+        root:CreateButton("Route tracker", function()
+            ns.toggleRouteTracker()
+        end)
         root:CreateButton("Status", function()
             ns.printStatus()
         end)
@@ -64,7 +76,7 @@ local function openMenu(owner)
         end)
     end)
     if not ok then
-        ns.print(HELP)
+        ns.print(ns.HELP)
     end
 end
 

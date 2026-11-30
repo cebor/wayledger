@@ -123,11 +123,11 @@ The agent runs `wayledger sync` itself when it needs fresh data. It reads `data/
 | `uv run wayledger recap [--date YYYY-MM-DD]` | Recap of one day (default today) from `data/`; writes nothing |
 | `uv run wayledger dashboard` | Write `data/dashboard.html` (charts over the full history); open it in a browser |
 | `uv run wayledger inspect [--json]` | Show what the SavedVariables contain; writes nothing |
-| `uv run wayledger deploy [--dry-run]` | Copy the addon into `Interface/AddOns/Wayledger/`; tells you if `/reload` is enough |
+| `uv run wayledger deploy [--dry-run]` | Copy the addon (and `route.toml` as the route) into `Interface/AddOns/Wayledger/`; tells you if `/reload` is enough |
 
 In game: the minimap button opens the stats window (left-click) or a menu with status, snapshot and Reload UI
 (right-click; drag to move). `/wl status`, `/wl snapshot`, `/wl show` (stats window) and `/wl minimap` (show or hide
-the button) do the same from chat.
+the button) do the same from chat. `/wl route` (or the minimap menu) shows or hides the route tracker.
 
 ## Privacy and safety
 
@@ -157,7 +157,7 @@ CONTRIBUTING.md         how to contribute
 
 | | |
 |---|---|
-| ✅ Addon 0.4.0 | snapshot, completed quests, event log, minimap button, stats window |
+| ✅ Addon 0.5.0 | snapshot, completed quests, event log, minimap button, stats window, route tracker |
 | ✅ Syncer | validation, event archive, stats, `summary.md`, deploy |
 | 🔜 Next | level-up check with real data, more insight for agents |
 | 💤 Parked | MCP server (not needed while agents run inside the repo), quest database in the repo (agents use Wowhead for now) |

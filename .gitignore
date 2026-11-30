@@ -1,6 +1,7 @@
 # Private character data and local config
 data/
 wayledger.toml
+route.toml
 *.lua.bak
 SavedVariables/
 

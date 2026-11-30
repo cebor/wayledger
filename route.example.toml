@@ -1,0 +1,26 @@
+# Route for the in-game tracker (format: docs/route.md). Copy to route.toml (gitignored), then run
+# `cd syncer && uv run wayledger deploy` and /reload in game. Synthetic example data.
+
+# Character the route is for: name exactly as the client shows it. Other characters see no tracker.
+character = "Testchar Example"
+# Optional heading in the tracker.
+title = "Example route"
+
+# One [[step]] per zone stay, in order. A step is done when all of its conditions hold:
+#   zone          zone name as the client shows it (English client); used for "You are here."
+#   until_level   level to reach; decimals allowed (13.5 = halfway through level 13)
+#   until_quests  quest IDs that must be turned in
+#   note          optional short hint shown under the current step
+[[step]]
+zone = "Durotar"
+until_quests = [1, 2]
+note = "Razor Hill"
+
+[[step]]
+zone = "Durotar"
+until_level = 10
+
+[[step]]
+zone = "The Barrens"
+until_level = 14
+note = "Crossroads"

@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Wayledger
 ## Notes: Records character progress for local analysis.
-## Version: 0.4.0
+## Version: 0.5.0
 ## SavedVariables: WayledgerDB, WayledgerSettings
 ## X-License: MIT
 
@@ -11,4 +11,6 @@ EventLog.lua
 Stats.lua
 UI.lua
 Minimap.lua
+Route.lua
+Tracker.lua
 Events.lua

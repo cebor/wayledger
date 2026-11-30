@@ -13,7 +13,7 @@ two parts with a clear boundary between them:
 └──────────────────────────┘              └──────────────────────────┘      └──────────────┘
 ```
 
-Status: **Working pipeline.** Addon 0.4.0 writes data contract v3; the syncer validates it and exports `data/`.
+Status: **Working pipeline.** Addon 0.5.0 writes data contract v3; the syncer validates it and exports `data/`.
 If a change would cross one of the boundaries described here, clarify it with the user first.
 
 ## Using the character data
@@ -40,6 +40,9 @@ When the user asks about their character or leveling (e.g. "where should I level
      often get an AWS WAF challenge (HTTP 202) or a 403. Don't try to bypass it; say the detail is unavailable.
 8. For a recap of one day ("what did I do yesterday?"), run `cd syncer && uv run wayledger recap --date YYYY-MM-DD`
    after `sync` and base the answer on its output. It lists quest IDs only; get the names from Wowhead (rule 7).
+9. To hand the user a route, write `route.toml` in the repo root (format: `docs/route.md`, template:
+   `route.example.toml`). Use zone names exactly as `data/` shows them, then run `cd syncer && uv run wayledger deploy`
+   and tell the user to `/reload`. Steps are zones with a level or quest target, not single quests.
 
 ## Language and communication
 - Talk to the user in **their language** (the language they write in). Code, identifiers, commit messages, code comments and docs are in **English**.
@@ -52,10 +55,12 @@ When the user asks about their character or leveling (e.g. "where should I level
 | `syncer/` | Python package `wayledger`: parser, model, stats, export and the CLI (`wayledger …`) |
 | `docs/data-contract.md` | **Contract** between addon and syncer (format of `WayledgerDB`) |
 | `docs/data-output.md` | Format of `data/` (what agents read) |
+| `docs/route.md` | Route file format and tracker behavior (agent → addon) |
 | `docs/decisions.md` | Decision log |
 | `data/` | Syncer output for agents (gitignored, holds private character data) |
 | `references/` | Local clones of reference projects (gitignored, never ship or copy them) |
 | `wayledger.toml` | Local config with WoW paths (gitignored; template: `wayledger.example.toml`) |
+| `route.toml` | Current route for the tracker (gitignored; template: `route.example.toml`) |
 
 ## Boundaries
 
@@ -66,8 +71,9 @@ When the user asks about their character or leveling (e.g. "where should I level
 - **Lua 5.1.** No external dependencies, and no libraries unless we agreed on them.
 - **Its only job is collecting and persisting data.** It writes `WayledgerDB` (SavedVariables).
   It has no strategy logic. Besides a few slash commands it has a minimap button and one read-only stats window that
-  visualizes the event log ring buffer (figures follow the syncer's `stats` rules, simplified). Anything bigger
-  belongs in the syncer (`wayledger dashboard`).
+  visualizes the event log ring buffer (figures follow the syncer's `stats` rules, simplified). It also shows a route
+  tracker for the route an agent planned (`route.toml`, see `docs/route.md`); the addon only displays and checks it
+  off. Anything bigger belongs in the syncer (`wayledger dashboard`).
 - Wrap **every** game API call defensively: check that the function exists, then call it with `pcall`.
   If a value is missing, mark it as missing explicitly; never fabricate it.
 - Keep the game smooth. Split up large collections (e.g. completed quests) with `C_Timer`, and run nothing expensive in combat.
@@ -81,7 +87,8 @@ When the user asks about their character or leveling (e.g. "where should I level
 
 ### Syncer (`syncer/`)
 - **Treat the WoW folder as read-only.** Never write to or delete anything in `WTF/` or `Interface/`.
-  The only exception is the explicit addon deploy command, which may write to `Interface/AddOns/Wayledger/` only.
+  The only exception is the explicit addon deploy command, which may write to `Interface/AddOns/Wayledger/` only
+  (the addon files plus `Route.lua` generated from `route.toml`).
 - **SavedVariables are untrusted input.** Parse them; never execute them as Lua code.
 - Agents read `data/`, never the WoW folder directly.
 - The core (`wayledger` library: parsing, model, export) is independent of how it is invoked.

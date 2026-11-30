@@ -3,7 +3,7 @@
 This document is the only source of truth for the format the addon writes and the syncer reads.
 Any change starts here and comes with a `schemaVersion` bump.
 
-Status: **schemaVersion 3 is agreed (2026-11-30) and written by addon 0.3.0 and 0.4.0.** schemaVersion 2 was
+Status: **schemaVersion 3 is agreed (2026-11-30) and written by addon 0.3.0, 0.4.0 and 0.5.0.** schemaVersion 2 was
 written by addon 0.2.0–0.2.1 and is migrated on load (see "Changes from schemaVersion 2"). schemaVersion 1 was
 written by addon 0.1.0 and is migrated on load (see "Changes from schemaVersion 1"). schemaVersion 0 (probe) was
 written by addon 0.0.2–0.0.3. The syncer reads schemaVersion 2 and 3 (output: `docs/data-output.md`).
@@ -239,7 +239,8 @@ Debounced updates wait 2 seconds after the last event. Anything that arrives in 
 
 ### Slash commands
 `/wl status` (what was captured when), `/wl snapshot` (collect everything now), `/wl show` (stats window),
-`/wl minimap` (show or hide the minimap button). `/wl probe` is removed.
+`/wl minimap` (show or hide the minimap button), `/wl route` (show or hide the route tracker, docs/route.md).
+`/wl probe` is removed.
 
 ### Migration
 On load, the addon upgrades older data one version at a time:

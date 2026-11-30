@@ -23,6 +23,15 @@ local SECTION_EVENTS = {
     SKILL_LINES_CHANGED = { "professions", "skills" },
 }
 
+-- Events that can change the route tracker (debounced, see Tracker.lua).
+local ROUTE_EVENTS = {
+    PLAYER_ENTERING_WORLD = true,
+    PLAYER_LEVEL_UP = true,
+    PLAYER_XP_UPDATE = true,
+    QUEST_TURNED_IN = true,
+    ZONE_CHANGED_NEW_AREA = true,
+}
+
 local handlers = {}
 
 handlers.ADDON_LOADED = function(loadedName)
@@ -153,6 +162,9 @@ end
 for event in pairs(SECTION_EVENTS) do
     register(event)
 end
+for event in pairs(ROUTE_EVENTS) do
+    register(event)
+end
 
 frame:SetScript("OnEvent", function(_, event, ...)
     local handler = handlers[event]
@@ -167,6 +179,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
         for _, section in ipairs(sections) do
             ns.requestUpdate(section)
         end
+    end
+    if ROUTE_EVENTS[event] and type(WayledgerSettings) == "table" then
+        ns.requestRouteRefresh()
     end
 end)
 
@@ -231,7 +246,9 @@ SlashCmdList.WAYLEDGER = function(msg)
         ns.toggleWindow()
     elseif cmd == "minimap" then
         ns.setMinimapButtonShown(WayledgerSettings.minimap.hidden)
+    elseif cmd == "route" then
+        ns.toggleRouteTracker()
     else
-        ns.print("commands: /wl status, /wl snapshot, /wl show, /wl minimap")
+        ns.print(ns.HELP)
     end
 end
