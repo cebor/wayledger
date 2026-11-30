@@ -26,8 +26,8 @@ uv run ruff check . && uv run ruff format --check .
 uv run pytest
 ```
 
-Addon changes are tested in game, too: `uv run wayledger deploy`, then `/reload` (or a client restart if `deploy` says
-so), `/wl status`, play a bit, `/reload`, `uv run wayledger inspect`.
+Addon changes are tested in game, too: `uv run wayledger deploy`, then `/reload`, `/wl status`, play a bit, `/reload`,
+`uv run wayledger inspect`.
 
 ## Ground rules
 

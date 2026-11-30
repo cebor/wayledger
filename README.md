@@ -104,7 +104,7 @@ account = "YOUR_ACCOUNT"                                          # folder name 
 
 Then:
 
-1. Start WoW (restart it if it was running, so it picks up the new addon) and log in.
+1. Start WoW and log in (if it is already running, `/reload` picks up the new addon).
 2. Play. When you want fresh data: `/reload`.
 3. `uv run wayledger sync` to write `data/`.
 4. Open the repo in Claude Code and ask:

@@ -35,7 +35,6 @@ def test_fresh_deploy(source, wow):
     plan = plan_deploy(source, wow)
     assert plan.create_target
     assert plan.new == ["Wayledger.toc", "Core.lua", "Events.lua"]
-    assert plan.restart_needed
     apply_deploy(plan)
     assert sorted(p.name for p in target(wow).iterdir()) == [
         "Core.lua",
@@ -59,7 +58,6 @@ def test_update_delete_and_ignore(source, wow):
     assert plan.changed == ["Core.lua"]
     assert plan.delete == ["Probe.lua"]
     assert plan.ignored == ["media", "readme.txt"]
-    assert plan.restart_needed  # a file is removed
     apply_deploy(plan)
     assert (target(wow) / "Core.lua").read_text() == "-- core v2\n"
     assert not (target(wow) / "Probe.lua").exists()
@@ -69,20 +67,6 @@ def test_update_delete_and_ignore(source, wow):
     assert (wow / "Interface" / "AddOns" / "OtherAddon" / "Other.lua").read_text() == "-- other\n"
     assert list((wow / "WTF").iterdir()) == []
     assert not list(target(wow).glob(".*.tmp"))
-
-
-def test_lua_change_only_needs_reload(source, wow):
-    apply_deploy(plan_deploy(source, wow))
-    (source / "Events.lua").write_text("-- events v2\n")
-    plan = plan_deploy(source, wow)
-    assert plan.changed == ["Events.lua"]
-    assert not plan.restart_needed
-
-
-def test_toc_change_needs_restart(source, wow):
-    apply_deploy(plan_deploy(source, wow))
-    (source / "Wayledger.toc").write_text(TOC.replace("9.9.9", "9.9.10"))
-    assert plan_deploy(source, wow).restart_needed
 
 
 def test_unlisted_source_file_is_not_deployed(source, wow):
@@ -141,7 +125,7 @@ def test_cli_dry_run_changes_nothing(source, wow, tmp_path, capsys):
 def test_cli_deploy(source, wow, tmp_path, capsys):
     config = write_config(tmp_path, wow)
     assert main(["deploy", "--config", str(config)]) == 0
-    assert "restart the WoW client" in capsys.readouterr().out
+    assert "/reload in game" in capsys.readouterr().out
     assert main(["deploy", "--config", str(config)]) == 0
     assert "Already up to date." in capsys.readouterr().out
 

@@ -40,11 +40,6 @@ class DeployPlan:
     def has_changes(self) -> bool:
         return bool(self.create_target or self.new or self.changed or self.delete)
 
-    @property
-    def restart_needed(self) -> bool:
-        """The client reads .toc files only at startup; /reload is enough for changed Lua files."""
-        return bool(self.create_target or self.new or self.delete or TOC_NAME in self.changed)
-
 
 def _is_plain_name(name: str) -> bool:
     return (
