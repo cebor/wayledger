@@ -277,8 +277,15 @@ def _render_character(r: DayRecap) -> list[str]:
     return lines
 
 
-def render_day(data_dir: Path, day: date) -> str:
-    """Markdown recap of ``day`` for every character in ``data_dir``. Reads only, writes nothing."""
+@dataclass
+class CharacterData:
+    name: str
+    entry: dict[str, Any]  # index.json entry (class, race, level, ...)
+    archive: dict[str, Any]  # export.load_archive()
+
+
+def load_characters(data_dir: Path) -> tuple[dict[str, Any], list[CharacterData]]:
+    """index.json and every character's archive, sorted by name. Raises RecapError."""
     index_path = data_dir / export.INDEX_NAME
     index = export.read_json(index_path)
     if index is None:
@@ -286,7 +293,7 @@ def render_day(data_dir: Path, day: date) -> str:
     if not isinstance(index, dict) or not isinstance(index.get("characters"), dict):
         raise RecapError(f"{index_path} has an unexpected format; fix or remove it")
 
-    recaps = []
+    chars = []
     entries = [e for e in index["characters"].values() if isinstance(e, dict)]
     for entry in sorted(entries, key=lambda e: str(e.get("name") or e.get("directory")).casefold()):
         directory = entry.get("directory")
@@ -294,7 +301,17 @@ def render_day(data_dir: Path, day: date) -> str:
             continue
         archive = export.load_archive(data_dir / export.CHARACTERS_DIR / directory / "events.json")
         name = entry["name"] if isinstance(entry.get("name"), str) else directory
-        r = build_day(archive["entries"], archive["xpMaxByLevel"], archive["mapNames"], day, name)
+        chars.append(CharacterData(name=name, entry=entry, archive=archive))
+    return index, chars
+
+
+def render_day(data_dir: Path, day: date) -> str:
+    """Markdown recap of ``day`` for every character in ``data_dir``. Reads only, writes nothing."""
+    index, chars = load_characters(data_dir)
+    recaps = []
+    for c in chars:
+        a = c.archive
+        r = build_day(a["entries"], a["xpMaxByLevel"], a["mapNames"], day, c.name)
         if r is not None:
             recaps.append(r)
 

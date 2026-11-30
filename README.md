@@ -121,10 +121,13 @@ The agent runs `wayledger sync` itself when it needs fresh data. It reads `data/
 |---|---|
 | `uv run wayledger sync` | Read the SavedVariables, validate, merge the event archive, write `data/` |
 | `uv run wayledger recap [--date YYYY-MM-DD]` | Recap of one day (default today) from `data/`; writes nothing |
+| `uv run wayledger dashboard` | Write `data/dashboard.html` (charts over the full history); open it in a browser |
 | `uv run wayledger inspect [--json]` | Show what the SavedVariables contain; writes nothing |
 | `uv run wayledger deploy [--dry-run]` | Copy the addon into `Interface/AddOns/Wayledger/`; tells you if `/reload` is enough |
 
-In game: `/wl status` shows what was captured when, and `/wl snapshot` collects everything right now (outside combat).
+In game: the minimap button opens the stats window (left-click) or a menu with status, snapshot and Reload UI
+(right-click; drag to move). `/wl status`, `/wl snapshot`, `/wl show` (stats window) and `/wl minimap` (show or hide
+the button) do the same from chat.
 
 ## Privacy and safety
 
@@ -154,7 +157,7 @@ CONTRIBUTING.md         how to contribute
 
 | | |
 |---|---|
-| ✅ Addon 0.3.0 | snapshot, completed quests, event log; tested in game |
+| ✅ Addon 0.4.0 | snapshot, completed quests, event log, minimap button, stats window |
 | ✅ Syncer | validation, event archive, stats, `summary.md`, deploy |
 | 🔜 Next | level-up check with real data, more insight for agents |
 | 💤 Parked | MCP server (not needed while agents run inside the repo), quest database in the repo (agents use Wowhead for now) |

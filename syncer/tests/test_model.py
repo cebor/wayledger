@@ -120,3 +120,13 @@ def test_schema_version_3_money_fields():
 def test_item_name():
     assert item_name("|cnIQ2:|Hitem:7::::|h[Hood]|h|r") == "Hood"
     assert item_name("garbage") is None
+
+
+def test_settings_global_is_ignored():
+    saved = savedvars.parse(
+        "WayledgerDB = { schemaVersion = 3, characters = {} }\n"
+        "WayledgerSettings = { minimap = { angle = 225, hidden = false } }"
+    )
+    db = normalize(saved)
+    assert db.warnings == []
+    assert db.characters == []

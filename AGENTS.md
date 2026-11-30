@@ -13,7 +13,7 @@ two parts with a clear boundary between them:
 └──────────────────────────┘              └──────────────────────────┘      └──────────────┘
 ```
 
-Status: **Working pipeline.** Addon 0.3.0 writes data contract v3; the syncer validates it and exports `data/`.
+Status: **Working pipeline.** Addon 0.4.0 writes data contract v3; the syncer validates it and exports `data/`.
 If a change would cross one of the boundaries described here, clarify it with the user first.
 
 ## Using the character data
@@ -65,7 +65,9 @@ When the user asks about their character or leveling (e.g. "where should I level
   Retail and Classic support are out of scope.
 - **Lua 5.1.** No external dependencies, and no libraries unless we agreed on them.
 - **Its only job is collecting and persisting data.** It writes `WayledgerDB` (SavedVariables).
-  It has no analysis, no strategy logic and no large UI. A few slash commands for status and debugging are fine.
+  It has no strategy logic. Besides a few slash commands it has a minimap button and one read-only stats window that
+  visualizes the event log ring buffer (figures follow the syncer's `stats` rules, simplified). Anything bigger
+  belongs in the syncer (`wayledger dashboard`).
 - Wrap **every** game API call defensively: check that the function exists, then call it with `pcall`.
   If a value is missing, mark it as missing explicitly; never fabricate it.
 - Keep the game smooth. Split up large collections (e.g. completed quests) with `C_Timer`, and run nothing expensive in combat.
@@ -116,6 +118,7 @@ uv run wayledger --help
 uv run wayledger inspect                  # show what the SavedVariables contain
 uv run wayledger sync                     # write data/ (format: docs/data-output.md)
 uv run wayledger recap [--date YYYY-MM-DD]  # one day of play from data/ (writes nothing)
+uv run wayledger dashboard                # data/dashboard.html: charts over the full history
 uv run wayledger deploy [--dry-run]       # copy addon/Wayledger to Interface/AddOns/Wayledger
 ```
 In-game: `/reload`, `/dump <expr>`, `/console scriptErrors 1`, BugSack/BugGrabber.

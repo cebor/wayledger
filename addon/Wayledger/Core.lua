@@ -3,7 +3,7 @@
 local addonName, ns = ...
 ns.name = addonName
 ns.SCHEMA_VERSION = 3
-ns.ADDON_VERSION = "0.3.0"
+ns.ADDON_VERSION = "0.4.0"
 
 local MAX_ERROR = 200
 

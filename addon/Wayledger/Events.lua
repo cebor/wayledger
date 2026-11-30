@@ -28,6 +28,8 @@ local handlers = {}
 handlers.ADDON_LOADED = function(loadedName)
     if loadedName == addonName then
         ns.initDB()
+        ns.initSettings()
+        ns.createMinimapButton()
     end
 end
 
@@ -183,7 +185,7 @@ local function age(t)
     return math.floor(s / 3600) .. "h ago"
 end
 
-local function printStatus()
+function ns.printStatus()
     ns.print(string.format("schema %d, addon %s", ns.SCHEMA_VERSION, ns.ADDON_VERSION))
     local char = ns.character()
     if not char then
@@ -208,7 +210,7 @@ local function printStatus()
     end
 end
 
-local function snapshotNow()
+function ns.snapshotNow()
     if ns.inCombat() then
         ns.print("not during combat. Try again afterwards.")
         return
@@ -222,10 +224,14 @@ SLASH_WAYLEDGER2 = "/wl"
 SlashCmdList.WAYLEDGER = function(msg)
     local cmd = string.lower(string.match(msg or "", "^%s*(%S*)") or "")
     if cmd == "snapshot" then
-        snapshotNow()
+        ns.snapshotNow()
     elseif cmd == "status" then
-        printStatus()
+        ns.printStatus()
+    elseif cmd == "show" then
+        ns.toggleWindow()
+    elseif cmd == "minimap" then
+        ns.setMinimapButtonShown(WayledgerSettings.minimap.hidden)
     else
-        ns.print("commands: /wl status, /wl snapshot")
+        ns.print("commands: /wl status, /wl snapshot, /wl show, /wl minimap")
     end
 end

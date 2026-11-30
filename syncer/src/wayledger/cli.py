@@ -9,7 +9,7 @@ from dataclasses import asdict
 from datetime import date
 from pathlib import Path
 
-from wayledger import deploy, export, recap, savedvars
+from wayledger import dashboard, deploy, export, recap, savedvars
 from wayledger.config import Config, ConfigError, load_config
 from wayledger.model import Character, Database, UnsupportedSchemaError, iso, normalize
 
@@ -130,6 +130,19 @@ def _cmd_recap(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_dashboard(args: argparse.Namespace) -> int:
+    config = None if args.data else _config(args)
+    data_dir = args.data or config.output_dir
+    try:
+        if config is not None:
+            export.check_output_dir(data_dir, config.wow_root)
+        path = dashboard.write_dashboard(data_dir)
+    except (recap.RecapError, export.ExportError, OSError) as e:
+        raise CliError(str(e)) from e
+    print(f"wrote {path.resolve()} (open it in a browser)")
+    return 0
+
+
 def format_plan(plan: deploy.DeployPlan, *, dry_run: bool) -> str:
     lines = [f"{plan.source} -> {plan.target}"]
     if plan.create_target:
@@ -190,6 +203,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--data", type=Path, help="data folder written by sync (default: [output] dir)"
     )
     rec.set_defaults(func=_cmd_recap)
+
+    dash = sub.add_parser(
+        "dashboard",
+        help="write data/dashboard.html with charts over the full history (run sync first)",
+    )
+    dash.add_argument("--config", type=Path, help="path to wayledger.toml")
+    dash.add_argument(
+        "--data", type=Path, help="data folder written by sync (default: [output] dir)"
+    )
+    dash.set_defaults(func=_cmd_dashboard)
 
     inspect = sub.add_parser(
         "inspect", help="show what the SavedVariables contain (writes nothing)"

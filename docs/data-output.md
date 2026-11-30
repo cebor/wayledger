@@ -9,6 +9,7 @@ readers have to adapt to. Input: data contract schemaVersion 2 or 3 (`docs/data-
 ## Layout
 ```
 data/
+  dashboard.html                 -- only after `wayledger dashboard`; for people, not agents
   index.json
   characters/
     Testchar-Example_00000001/     -- first name, last name, last part of the GUID
@@ -106,6 +107,11 @@ A readable overview for agents and the player: progress, location, play statisti
 level), quest log with objectives, completed quest count, talents with import string, professions, skills (rows
 that only differ by `skillID` shown once), equipment, bags (quest items), and data issues (unavailable sections,
 warnings). It is generated from `character.json` and `events.json`; for exact values, read the JSON.
+
+## `dashboard.html`
+Written by `wayledger dashboard` from `index.json` and `events.json`: one static HTML page with inline SVG charts per
+character (level over play time, XP/h per session, zones, days, deaths). It has no JavaScript and loads nothing from
+the network. Agents read the JSON, not this file.
 
 ## Known limits
 - A map gets its name from `zone` entries and `snapshot.location`. A map the character only logged in or out at,
