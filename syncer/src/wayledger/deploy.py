@@ -3,7 +3,8 @@
 This is the only code that writes to the WoW folder, and it writes only to
 ``{wow_root}/Interface/AddOns/Wayledger/`` (see AGENTS.md). It ships the ``.toc`` and the files the
 ``.toc`` lists, and removes ``.lua``/``.toc`` files there that the repo no longer has. Anything else in
-the target folder is left alone.
+the target folder is left alone. A listed file may be replaced by generated content: ``Route.lua`` is
+rendered from ``route.toml`` (docs/route.md); the repo copy is an empty stub.
 """
 
 from __future__ import annotations
@@ -35,6 +36,9 @@ class DeployPlan:
     delete: list[str] = field(default_factory=list)
     ignored: list[str] = field(default_factory=list)  # in the target, not managed by deploy
     unlisted: list[str] = field(default_factory=list)  # in the source, but not in the .toc
+    generated: dict[str, bytes] = field(
+        default_factory=dict
+    )  # name -> content that replaces the source file
 
     @property
     def has_changes(self) -> bool:
@@ -85,8 +89,11 @@ def _target_dir(wow_root: Path) -> Path:
     return target
 
 
-def plan_deploy(source: Path, wow_root: Path) -> DeployPlan:
-    """Compares the source with the installed addon. Reads only; changes nothing."""
+def plan_deploy(
+    source: Path, wow_root: Path, generated: dict[str, bytes] | None = None
+) -> DeployPlan:
+    """Compares the source (plus ``generated`` content) with the installed addon. Changes nothing."""
+    generated = generated or {}
     toc = source / TOC_NAME
     if not toc.is_file():
         raise DeployError(f"{toc} not found")
@@ -95,14 +102,20 @@ def plan_deploy(source: Path, wow_root: Path) -> DeployPlan:
         path = source / name
         if not path.is_file() or path.is_symlink():
             raise DeployError(f"{TOC_NAME} lists {name}, but {path} is not a regular file")
+    for name in generated:
+        if name not in shipped:
+            raise DeployError(f"{TOC_NAME} does not list {name}")
 
     target = _target_dir(wow_root)
-    plan = DeployPlan(source=source, target=target, create_target=not target.exists())
+    plan = DeployPlan(
+        source=source, target=target, create_target=not target.exists(), generated=generated
+    )
     for name in shipped:
         installed = target / name
+        wanted = generated[name] if name in generated else (source / name).read_bytes()
         if not installed.exists():
             plan.new.append(name)
-        elif installed.is_file() and installed.read_bytes() == (source / name).read_bytes():
+        elif installed.is_file() and installed.read_bytes() == wanted:
             plan.unchanged.append(name)
         else:
             plan.changed.append(name)
@@ -141,6 +154,7 @@ def apply_deploy(plan: DeployPlan) -> None:
     if plan.create_target:
         target.mkdir()
     for name in (*plan.new, *plan.changed):
-        _write_atomic(target / name, (plan.source / name).read_bytes())
+        data = plan.generated[name] if name in plan.generated else (plan.source / name).read_bytes()
+        _write_atomic(target / name, data)
     for name in plan.delete:
         (target / name).unlink(missing_ok=True)

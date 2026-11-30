@@ -9,7 +9,7 @@ from dataclasses import asdict
 from datetime import date
 from pathlib import Path
 
-from wayledger import dashboard, deploy, export, recap, savedvars
+from wayledger import dashboard, deploy, export, recap, route, savedvars
 from wayledger.config import Config, ConfigError, load_config
 from wayledger.model import Character, Database, UnsupportedSchemaError, iso, normalize
 
@@ -167,15 +167,39 @@ def format_plan(plan: deploy.DeployPlan, *, dry_run: bool) -> str:
     return "\n".join(lines)
 
 
+def _route_files(config: Config) -> tuple[dict[str, bytes], list[str]]:
+    """Generated Route.lua for deploy plus the lines to print. Raises route.RouteError."""
+    path = config.route_file
+    if not path.is_file():
+        return {}, [f"route: none ({path} not found; the empty Route.lua is deployed)"]
+    r = route.load_route(path)
+    lines = [f"route: {r.character}, {len(r.steps)} steps from {path}"]
+    try:
+        _, chars = recap.load_characters(config.output_dir)
+    except (recap.RecapError, export.ExportError, OSError):
+        chars = None  # no data yet: skip the zone check
+    if chars is not None:
+        known = {name for c in chars for name in c.archive["mapNames"].values()}
+        lines += [
+            f"  warning: zone {z!r} does not appear in data/ yet; check the spelling "
+            "(the tracker matches the zone name the client shows)"
+            for z in route.unknown_zones(r, known)
+        ]
+    return {route.ROUTE_LUA_NAME: route.render_lua(r)}, lines
+
+
 def _cmd_deploy(args: argparse.Namespace) -> int:
     config = _config(args)
     source = args.source or config.addon_source
     try:
-        plan = deploy.plan_deploy(source, config.wow_root)
+        generated, route_lines = _route_files(config)
+        plan = deploy.plan_deploy(source, config.wow_root, generated)
         if not args.dry_run:
             deploy.apply_deploy(plan)
-    except (deploy.DeployError, OSError) as e:
+    except (deploy.DeployError, route.RouteError, OSError) as e:
         raise CliError(str(e)) from e
+    for line in route_lines:
+        print(line)
     print(format_plan(plan, dry_run=args.dry_run))
     return 0
 
@@ -223,7 +247,9 @@ def build_parser() -> argparse.ArgumentParser:
     inspect.set_defaults(func=_cmd_inspect)
 
     dep = sub.add_parser(
-        "deploy", help="copy the addon to Interface/AddOns/Wayledger (the only write to WoW)"
+        "deploy",
+        help="copy the addon (and route.toml as Route.lua) to Interface/AddOns/Wayledger "
+        "(the only write to WoW)",
     )
     dep.add_argument("--config", type=Path, help="path to wayledger.toml")
     dep.add_argument("--source", type=Path, help="addon folder (default: addon/Wayledger)")

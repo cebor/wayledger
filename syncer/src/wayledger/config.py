@@ -21,6 +21,7 @@ class Config:
     account: str
     output_dir: Path
     addon_source: Path  # addon/Wayledger in the repo (next to wayledger.toml)
+    route_file: Path  # agent-written route next to wayledger.toml (docs/route.md)
 
     @property
     def savedvariables_path(self) -> Path:
@@ -76,4 +77,5 @@ def load_config(path: Path | None = None) -> Config:
         account=account,
         output_dir=output_dir,
         addon_source=path.parent / "addon" / ADDON_NAME,
+        route_file=path.parent / "route.toml",
     )
