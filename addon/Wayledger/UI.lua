@@ -10,6 +10,8 @@ local TABS = {
     { key = "xph", label = "XP/h" },
     { key = "zones", label = "Zones" },
     { key = "days", label = "Days" },
+    { key = "gold", label = "Gold" },
+    { key = "sources", label = "Sources" },
     { key = "deaths", label = "Deaths" },
 }
 
@@ -45,6 +47,43 @@ local function money(c)
         return "?"
     end
     return string.format("%dg %ds %dc", math.floor(c / 10000), math.floor(c / 100) % 100, c % 100)
+end
+
+local function signed(c)
+    return (c < 0 and "-" or "+") .. money(math.abs(c))
+end
+
+-- Compact axis label: "12g 50s", "0".
+local function coins(c)
+    local parts = {}
+    local g, s, cp = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
+    if g > 0 then
+        parts[#parts + 1] = string.format("%dg", g)
+    end
+    if s > 0 then
+        parts[#parts + 1] = string.format("%ds", s)
+    end
+    if cp > 0 then
+        parts[#parts + 1] = string.format("%dc", cp)
+    end
+    return #parts > 0 and table.concat(parts, " ") or "0"
+end
+
+local CATEGORY_LABELS = {
+    quest = "Quests",
+    loot = "Loot",
+    vendor = "Vendor",
+    repair = "Repairs",
+    training = "Training",
+    flight = "Flights",
+    mail = "Mail",
+    auction = "Auction house",
+    trade = "Trade",
+    other = "Other",
+}
+
+local function categoryLabel(key)
+    return CATEGORY_LABELS[key] or key
 end
 
 local function xpText(xp, exact)
@@ -202,7 +241,13 @@ local function vbars(items, heading)
 end
 
 -- items: { label, value, right, title, lines }; rows start `top` pixels below the chart's top edge.
-local function hbars(items, top, maxRows)
+-- layout: { x, labelW, barW, rightW } of one column; the default spans the whole chart.
+local HBAR_LAYOUT = { x = 0, labelW = 150, barW = 300, rightW = 155 }
+
+local function hbars(items, top, maxRows, layout)
+    layout = layout or HBAR_LAYOUT
+    local barX = layout.x + layout.labelW + 5
+    local rightX = barX + layout.barW + 10
     local maxV = 0
     for i = 1, math.min(#items, maxRows) do
         maxV = math.max(maxV, items[i].value)
@@ -210,25 +255,92 @@ local function hbars(items, top, maxRows)
     for i = 1, math.min(#items, maxRows) do
         local it = items[i]
         local y = CH - top - i * 22
-        text(it.label, 0, y + 4, 150, "LEFT")
-        local w = maxV > 0 and it.value / maxV * 300 or 0
+        text(it.label, layout.x, y + 4, layout.labelW, "LEFT")
+        local w = maxV > 0 and it.value / maxV * layout.barW or 0
         if w >= 1 then
-            rect(155, y + 4, w, 14, 0.3, 0.6, 0.9, 1)
+            rect(barX, y + 4, w, 14, 0.3, 0.6, 0.9, 1)
         end
-        text(it.right, 465, y + 4, CW - 465, "LEFT")
-        hover(0, y, CW, 22, it.title, it.lines)
+        text(it.right, rightX, y + 4, layout.rightW, "LEFT")
+        hover(layout.x, y, layout.labelW + 15 + layout.barW + layout.rightW, 22, it.title, it.lines)
     end
 end
 
-local function plot(points)
+-- items: { label, value (signed), title, lines }; bars grow up (green) or down (red) from a zero line.
+-- box: { y, h }, the vertical band of the chart to draw in.
+local function nbars(items, box, heading)
+    local n = #items
+    if n == 0 then
+        text("No gold measured per session yet.", 0, box.y + box.h / 2, CW, "CENTER")
+        return
+    end
+    local top, bottom = box.y + box.h - 16, box.y + 16
+    local maxPos, maxNeg = 0, 0
+    for _, it in ipairs(items) do
+        maxPos = math.max(maxPos, it.value)
+        maxNeg = math.max(maxNeg, -it.value)
+    end
+    local range = math.max(maxPos + maxNeg, 1)
+    local zero = bottom + maxNeg / range * (top - bottom)
+    segment(0, zero, CW, zero, 1, 1, 1, 1, 0.25)
+    local slot = CW / n
+    local width = math.max(2, slot * 0.7)
+    local every = math.ceil(n / 10)
+    for i, it in ipairs(items) do
+        local x = (i - 1) * slot
+        local h = math.abs(it.value) / range * (top - bottom)
+        if h >= 1 then
+            if it.value > 0 then
+                rect(x + (slot - width) / 2, zero, width, h, 0.3, 0.8, 0.4, 1)
+            else
+                rect(x + (slot - width) / 2, zero - h, width, h, 0.85, 0.3, 0.3, 1)
+            end
+        end
+        hover(x, bottom, slot, top - bottom, it.title, it.lines)
+        if (i - 1) % every == 0 then
+            text(it.label, x + slot / 2 - 30, box.y + 2, 60, "CENTER")
+        end
+    end
+    text(heading .. " (best " .. signed(maxPos) .. ", worst " .. signed(-maxNeg) .. ")", 0, top + 2)
+end
+
+-- Level axis: whole levels, every 5th when the range is wide.
+local function levelAxis(low, high)
+    local yMin, yMax = math.floor(low), math.floor(high) + 1
+    return yMin, yMax, (yMax - yMin <= 20) and 1 or 5, tostring
+end
+
+-- Gold axis: at most 5 steps of 1, 2 or 5 times a power of ten (copper).
+local function goldAxis(low, high)
+    local span = math.max(high - low, 1)
+    local step
+    local k = 1
+    while not step do
+        for _, m in ipairs({ 1, 2, 5 }) do
+            if span / (m * k) <= 5 then
+                step = m * k
+                break
+            end
+        end
+        k = k * 10
+    end
+    local yMin, yMax = math.floor(low / step) * step, math.ceil(high / step) * step
+    if yMax == yMin then
+        yMax = yMax + step
+    end
+    return yMin, yMax, step, coins
+end
+
+-- points: { x = active seconds, y }; box: { y, h }, the vertical band of the chart to draw in;
+-- axis(low, high) returns yMin, yMax, step, label function.
+local function plot(points, box, axis, r, g, b)
     local n = #points
     if n < 2 then
-        message("Not enough data yet.")
+        text("Not enough data yet.", 0, box.y + box.h / 2, CW, "CENTER")
         return
     end
     local pts = {}
-    local step = math.ceil(n / 150)
-    for i = 1, n, step do
+    local stride = math.ceil(n / 150)
+    for i = 1, n, stride do
         pts[#pts + 1] = points[i]
     end
     if pts[#pts] ~= points[n] then
@@ -240,9 +352,9 @@ local function plot(points)
     for _, p in ipairs(pts) do
         yLow, yHigh = math.min(yLow, p.y), math.max(yHigh, p.y)
     end
-    local yMin, yMax = math.floor(yLow), math.floor(yHigh) + 1
-    local x0, y0 = 35, 20
-    local pw, ph = CW - x0, CH - y0 - 10
+    local yMin, yMax, step, label = axis(yLow, yHigh)
+    local x0, y0 = 50, box.y + 20
+    local pw, ph = CW - x0, box.h - 30
     local function px(x)
         return x0 + x / xMax * pw
     end
@@ -250,18 +362,15 @@ local function plot(points)
         return y0 + (y - yMin) / (yMax - yMin) * ph
     end
 
-    local every = (yMax - yMin <= 20) and 1 or 5
-    for level = yMin, yMax do
-        if level % every == 0 then
-            segment(x0, py(level), CW, py(level), 1, 1, 1, 1, 0.08)
-            text(tostring(level), 0, py(level) - 6, 30, "RIGHT")
-        end
+    for v = math.ceil(yMin / step) * step, yMax, step do
+        segment(x0, py(v), CW, py(v), 1, 1, 1, 1, 0.08)
+        text(label(v), 0, py(v) - 6, 46, "RIGHT")
     end
     for i = 2, #pts do
-        segment(px(pts[i - 1].x), py(pts[i - 1].y), px(pts[i].x), py(pts[i].y), 2, 0.3, 0.8, 0.4, 1)
+        segment(px(pts[i - 1].x), py(pts[i - 1].y), px(pts[i].x), py(pts[i].y), 2, r, g, b, 1)
     end
-    text("0h", x0, 2)
-    text(string.format("%.1fh", xMax / 3600), CW - 60, 2, 60, "RIGHT")
+    text("0h", x0, box.y + 2)
+    text(string.format("%.1fh", xMax / 3600), CW - 60, box.y + 2, 60, "RIGHT")
 end
 
 -- Tabs
@@ -278,7 +387,7 @@ end
 local DRAW = {}
 
 DRAW.level = function()
-    plot(stats.curve)
+    plot(stats.curve, { y = 0, h = CH }, levelAxis, 0.3, 0.8, 0.4)
 end
 
 DRAW.xph = function()
@@ -359,6 +468,121 @@ DRAW.days = function()
     hbars(items, 0, 14)
 end
 
+local function noGold()
+    if stats.totals.earned == nil then
+        message("No gold measured yet (needs addon 0.3.0 or later).")
+        return true
+    end
+    return false
+end
+
+-- Appends "  <prefix> <Label>: <money>" per category, largest first.
+local function categoryLines(lines, by, prefix)
+    if type(by) ~= "table" then
+        return
+    end
+    local keys = sortedKeys(by, function(a, b)
+        return by[a] > by[b]
+    end)
+    for _, k in ipairs(keys) do
+        if by[k] > 0 then
+            lines[#lines + 1] = "  " .. prefix .. " " .. categoryLabel(k) .. ": " .. money(by[k])
+        end
+    end
+end
+
+DRAW.gold = function()
+    if noGold() then
+        return
+    end
+    local t = stats.totals
+    local head = "Balance " .. money(stats.balanceNow) .. " · earned " .. money(t.earned) .. " · spent "
+        .. money(t.spent) .. " · net " .. signed(t.earned - t.spent)
+    if t.netPerHour then
+        head = head .. " · " .. signed(t.netPerHour) .. "/h"
+    end
+    text(head, 0, CH - 12)
+
+    local box = { y = 150, h = 160 }
+    if #stats.balance < 2 then
+        text("Balance history not available.", 0, box.y + box.h / 2, CW, "CENTER")
+    else
+        plot(stats.balance, box, goldAxis, 0.95, 0.8, 0.2)
+    end
+
+    local measured = {}
+    for _, s in ipairs(stats.sessions) do
+        if s.earned ~= nil then
+            measured[#measured + 1] = s
+        end
+    end
+    local items = {}
+    for i = math.max(1, #measured - 19), #measured do
+        local s = measured[i]
+        local net = s.earned - s.spent
+        local lines = {
+            "played: " .. duration(s.activeSec),
+            "earned: " .. money(s.earned),
+            "spent: " .. money(s.spent),
+            "net: " .. signed(net),
+        }
+        if s.netPerHour then
+            lines[#lines + 1] = "net per hour: " .. signed(s.netPerHour) .. "/h"
+        end
+        categoryLines(lines, s.earnedBy, "from")
+        categoryLines(lines, s.spentBy, "on")
+        items[#items + 1] = {
+            label = ns.get("date", "%d.%m.", s.start) or "?",
+            value = net,
+            title = ns.get("date", "%Y-%m-%d %H:%M", s.start) or "?",
+            lines = lines,
+        }
+    end
+    nbars(items, { y = 0, h = 140 }, "Net gold per session")
+end
+
+-- One column of the Sources tab; returns true if it shows a "Not categorized" row.
+local function sourceColumn(x, heading, total, by, what)
+    text(heading .. " " .. money(total), x, CH - 14)
+    if total <= 0 then
+        text("Nothing logged.", x, CH - 36)
+        return false
+    end
+    local function row(label, v)
+        local pct = math.floor(v * 100 / total + 0.5)
+        return { label = label, value = v, right = money(v) .. " " .. pct .. "%", title = label,
+            lines = { money(v), pct .. "% of " .. what } }
+    end
+    local items, sum = {}, 0
+    local keys = sortedKeys(by or {}, function(a, b)
+        return by[a] > by[b]
+    end)
+    for _, k in ipairs(keys) do
+        if by[k] > 0 then
+            sum = sum + by[k]
+            items[#items + 1] = row(categoryLabel(k), by[k])
+        end
+    end
+    local rest = total - sum
+    if rest > 0 then
+        items[#items + 1] = row("Not categorized", rest)
+    end
+    hbars(items, 20, 11, { x = x, labelW = 85, barW = 100, rightW = 100 })
+    return rest > 0
+end
+
+DRAW.sources = function()
+    if noGold() then
+        return
+    end
+    local t = stats.totals
+    local restIn = sourceColumn(0, "Income", t.earned, t.earnedBy, "income")
+    local restOut = sourceColumn(320, "Spending", t.spent, t.spentBy, "spending")
+    if restIn or restOut then
+        text("Not categorized: logged before addon 0.6.0.", 0, 4)
+    end
+end
+
 DRAW.deaths = function()
     if stats.totals.deaths == 0 then
         message("No deaths logged.")
@@ -410,7 +634,14 @@ local function render()
     if type(level) == "number" and type(xpMaxValue) == "number" and level > 0 and xpMaxValue > 0 then
         xpMax[level] = xpMaxValue
     end
-    stats = ns.computeStats(entries, xpMax)
+    local ledgerNow
+    local l, balanceNow = char.moneyLedger, ns.get("GetMoney")
+    if type(l) == "table" and type(l.earned) == "number" and type(l.spent) == "number"
+        and type(balanceNow) == "number" then
+        ledgerNow = { balance = balanceNow, earned = l.earned, spent = l.spent }
+    end
+    stats = ns.computeStats(entries, xpMax, ledgerNow)
+    stats.balanceNow = ledgerNow and ledgerNow.balance
     local since = type(entries[1]) == "table" and ns.get("date", "%Y-%m-%d", entries[1].t) or "?"
     footer:SetText(string.format(
         "Event log: %d entries since %s (addon buffer). Full history: wayledger dashboard", #entries, since))
@@ -455,8 +686,8 @@ local function build()
 
     for i, tab in ipairs(TABS) do
         local b = CreateFrame("Button", nil, f)
-        b:SetSize(100, 20)
-        b:SetPoint("TOPLEFT", 10 + (i - 1) * 106, -30)
+        b:SetSize(84, 20)
+        b:SetPoint("TOPLEFT", 10 + (i - 1) * 90, -30)
         b.bg = b:CreateTexture(nil, "BACKGROUND")
         b.bg:SetAllPoints()
         local label = b:CreateFontString(nil, "OVERLAY", FONT)

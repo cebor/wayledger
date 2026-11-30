@@ -42,7 +42,8 @@ local function xpBetween(a, b, xpMax)
 end
 
 local function newBucket()
-    return { timeSec = 0, xp = 0, xpExact = true, quests = 0, deaths = 0 } -- earned/spent nil = not measured
+    -- earned/spent nil = not measured; moneySec = play time in intervals with money counters at both ends
+    return { timeSec = 0, xp = 0, xpExact = true, quests = 0, deaths = 0, moneySec = 0 }
 end
 
 local function bucket(map, key)
@@ -59,9 +60,25 @@ local function addXp(b, xp, exact)
     b.xpExact = b.xpExact and exact
 end
 
-local function addMoney(b, earned, spent)
+-- Adds every category amount of `by` (moneyIn/moneyOut) into map.
+local function addBy(map, by)
+    if type(by) ~= "table" then
+        return
+    end
+    for k, v in pairs(by) do
+        if type(k) == "string" and type(v) == "number" then
+            map[k] = (map[k] or 0) + v
+        end
+    end
+end
+
+local function addMoney(b, earned, spent, e)
     b.earned = (b.earned or 0) + earned
     b.spent = (b.spent or 0) + spent
+    b.earnedBy = b.earnedBy or {}
+    b.spentBy = b.spentBy or {}
+    addBy(b.earnedBy, e.moneyIn)
+    addBy(b.spentBy, e.moneyOut)
 end
 
 local function dayKey(t)
@@ -74,13 +91,16 @@ local function perHour(xp, sec)
     end
 end
 
--- entries: eventLog.entries (oldest first); xpMax: { [level] = XP needed for that level }.
--- Returns { totals, sessions, zones, levels, days, curve, names }; see the stats window (UI.lua) for their use.
-function ns.computeStats(entries, xpMax)
+-- entries: eventLog.entries (oldest first); xpMax: { [level] = XP needed for that level };
+-- ledgerNow: { balance, earned, spent } right now (GetMoney and moneyLedger), or nil.
+-- Returns { totals, sessions, zones, levels, days, curve, names, balance }; see the stats window (UI.lua) for their
+-- use. balance: { x = active seconds, y = copper } reconstructed backwards from ledgerNow; empty if not possible.
+function ns.computeStats(entries, xpMax, ledgerNow)
     xpMax = xpMax or {}
     local totals = newBucket()
     totals.activeSec = 0
     local sessions, zones, levels, days, curve, names = {}, {}, {}, {}, {}, {}
+    local moneyPts = {}
 
     -- Highest XP seen per level: the curve's denominator when xpMax does not know the level.
     local observed = {}
@@ -117,6 +137,10 @@ function ns.computeStats(entries, xpMax)
                     local zone = bucket(zones, mapID)
                     zone.timeSec = zone.timeSec + dt
                 end
+                if hasMoney(prev) and hasMoney(e) then
+                    totals.moneySec = totals.moneySec + dt
+                    seg.moneySec = seg.moneySec + dt
+                end
             end
 
             if hasXp(e) then
@@ -146,14 +170,17 @@ function ns.computeStats(entries, xpMax)
                     local spent = e.moneySpent - moneyAnchor.moneySpent
                     -- Counters only grow; a drop means the ledger was reset.
                     if earned >= 0 and spent >= 0 then
-                        addMoney(totals, earned, spent)
-                        addMoney(seg, earned, spent)
-                        addMoney(bucket(days, dayKey(moneyAnchor.t)), earned, spent)
+                        addMoney(totals, earned, spent, e)
+                        addMoney(seg, earned, spent, e)
+                        addMoney(bucket(days, dayKey(moneyAnchor.t)), earned, spent, e)
                         if mapID then
-                            addMoney(bucket(zones, mapID), earned, spent)
+                            addMoney(bucket(zones, mapID), earned, spent, e)
                         end
+                    else
+                        moneyPts = {}
                     end
                 end
+                moneyPts[#moneyPts + 1] = { x = active, earned = e.moneyEarned, spent = e.moneySpent }
                 moneyAnchor = e
             end
 
@@ -194,12 +221,31 @@ function ns.computeStats(entries, xpMax)
 
     for _, s in ipairs(sessions) do
         s.xpPerHour = perHour(s.xp, s.activeSec)
+        if s.earned ~= nil then
+            s.netPerHour = perHour(s.earned - s.spent, s.moneySec)
+        end
     end
     for _, z in pairs(zones) do
         z.xpPerHour = perHour(z.xp, z.timeSec)
     end
     totals.xpPerHour = perHour(totals.xp, totals.activeSec)
+    if totals.earned ~= nil then
+        totals.netPerHour = perHour(totals.earned - totals.spent, totals.moneySec)
+    end
+
+    -- Balance curve: walk back from the current balance with the counter differences.
+    local balance = {}
+    if type(ledgerNow) == "table" then
+        for _, p in ipairs(moneyPts) do
+            local y = ledgerNow.balance - (ledgerNow.earned - p.earned) + (ledgerNow.spent - p.spent)
+            if p.earned > ledgerNow.earned or p.spent > ledgerNow.spent or y < 0 then
+                balance = {}
+                break
+            end
+            balance[#balance + 1] = { x = p.x, y = y }
+        end
+    end
     totals.sessions = #sessions
     return { totals = totals, sessions = sessions, zones = zones, levels = levels, days = days, curve = curve,
-        names = names }
+        names = names, balance = balance }
 end
