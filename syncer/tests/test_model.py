@@ -113,8 +113,45 @@ def test_schema_version_3_money_fields():
     (c,) = db.characters
     assert c.events[0]["moneyEarned"] == 10 and c.events[0]["moneySpent"] == 2
     assert db.warnings == [] and c.warnings == []
-    with pytest.raises(UnsupportedSchemaError, match="expected 2 or 3"):
-        normalize({"WayledgerDB": {"schemaVersion": 4}})
+    with pytest.raises(UnsupportedSchemaError, match="expected 2, 3 or 4"):
+        normalize({"WayledgerDB": {"schemaVersion": 5}})
+
+
+def _v4_entry(**money):
+    db = normalize(
+        {
+            "WayledgerDB": {
+                "schemaVersion": 4,
+                "characters": {
+                    "Player-1": {
+                        "eventLog": {
+                            "entries": [
+                                {
+                                    "t": 1,
+                                    "type": "progress",
+                                    "moneyEarned": 400,
+                                    "moneySpent": 50,
+                                    **money,
+                                }
+                            ]
+                        },
+                    }
+                },
+            }
+        }
+    )
+    (c,) = db.characters
+    return c.events[0], c.warnings
+
+
+def test_schema_version_4_money_categories():
+    entry, warnings = _v4_entry(moneyIn={"loot": 340, "vendor": 60}, moneyOut={"repair": 50})
+    assert entry["moneyIn"] == {"loot": 340, "vendor": 60}
+    assert entry["moneyOut"] == {"repair": 50}
+    assert warnings == []
+    entry, warnings = _v4_entry(moneyIn={"loot": "x"})
+    assert entry["moneyIn"] == {}
+    assert len(warnings) == 1
 
 
 def test_item_name():

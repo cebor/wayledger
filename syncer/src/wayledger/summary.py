@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from wayledger.model import MONEY_CATEGORIES
+
 SLOT_NAMES = {
     1: "Head",
     2: "Neck",
@@ -52,6 +54,43 @@ def _money(copper: int | None) -> str:
     g, rest = divmod(copper, 10000)
     s, c = divmod(rest, 100)
     return f"{g}g {s}s {c}c"
+
+
+def _signed_money(copper: int) -> str:
+    return ("-" if copper < 0 else "+") + _money(abs(copper))
+
+
+def _by_category(total: int, by: dict[str, int]) -> str:
+    """``quest 0g 30s 0c, loot …, not categorized …``: known categories first, then unknown ones."""
+    keys = [k for k in MONEY_CATEGORIES if k in by] + sorted(
+        k for k in by if k not in MONEY_CATEGORIES
+    )
+    parts = [f"{k} {_money(by[k])}" for k in keys if by[k]]
+    rest = total - sum(by.values())
+    if rest > 0:
+        parts.append(f"not categorized {_money(rest)}")
+    return ", ".join(parts)
+
+
+def _gold_line(t: dict[str, Any]) -> str:
+    earned, spent, quest = t["moneyEarned"], t["moneySpent"], t["questMoney"]
+    if earned is None or spent is None:
+        return f"- Gold earned: not logged (needs addon 0.3.0); quest rewards {_money(quest)}"
+    net = f"net {_signed_money(earned - spent)}"
+    if t["moneyEarnedBy"] or t["moneySpentBy"]:
+        src = _by_category(earned, t["moneyEarnedBy"])
+        use = _by_category(spent, t["moneySpentBy"])
+        return (
+            f"- Gold earned {_money(earned)}"
+            + (f" ({src})" if src else "")
+            + f", spent {_money(spent)}"
+            + (f" ({use})" if use else "")
+            + f", {net}"
+        )
+    parts = f"quest rewards {_money(quest)}"
+    if earned >= quest:
+        parts += f", loot/sales/other {_money(earned - quest)}"
+    return f"- Gold earned {_money(earned)} ({parts}), spent {_money(spent)}, {net}"
 
 
 def _num(v: Any) -> str:
@@ -177,6 +216,7 @@ def _stats(stats: dict[str, Any]) -> list[str]:
             f"- Quests turned in {t['questsTurnedIn']} ({_num(t['questXp'])} XP, "
             f"{_money(t['questMoney'])}), deaths {t['deaths']}, level-ups {t['levelUps']}"
         ),
+        _gold_line(t),
     ]
     sessions = stats["sessions"][-RECENT_SESSIONS:]
     if sessions:

@@ -10,7 +10,7 @@ from typing import Any
 
 from wayledger import export, recap
 from wayledger.stats import compute
-from wayledger.summary import _duration, _money, _num, _xp
+from wayledger.summary import _duration, _money, _num, _signed_money, _xp
 
 DASHBOARD_NAME = "dashboard.html"
 
@@ -175,7 +175,7 @@ def _line(points: list[tuple[float, float]]) -> str:
 def _money_or_unknown(earned: int | None, spent: int | None) -> str:
     if earned is None or spent is None:
         return "?"
-    return recap._signed_money(earned - spent)
+    return _signed_money(earned - spent)
 
 
 def _zone_name(zone: dict[str, Any]) -> str:

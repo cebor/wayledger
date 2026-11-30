@@ -8,6 +8,7 @@ import pytest
 from wayledger.cli import main
 from wayledger.recap import build_day, render_day
 from wayledger.stats import compute
+from wayledger.summary import _gold_line
 
 FIXTURE = Path(__file__).parent / "fixtures" / "Wayledger.lua"
 M = 1764374400  # 2025-11-29 00:00 UTC
@@ -159,6 +160,29 @@ def test_gold_line(tmp_path):
         "spent 0g 20s 0c, net +0g 80s 0c"
     ) in out
     assert "| Gold earned |" in out
+
+
+def test_gold_line_with_categories():
+    ev = [
+        _e(M + 60, "session_start", 46, 0, mapID=1446, moneyEarned=0, moneySpent=0),
+        _e(
+            M + 400,
+            "progress",
+            46,
+            100,
+            mapID=1446,
+            moneyEarned=10000,
+            moneySpent=2000,
+            moneyIn={"loot": 5000, "quest": 3000},
+            moneyOut={"repair": 2000},
+        ),
+        _e(M + 600, "session_end", 46, 100, mapID=1446, moneyEarned=10000, moneySpent=2000),
+    ]
+    t = build_day(ev, {}, {}, date(2025, 11, 29), "X").stats["totals"]
+    assert _gold_line(t) == (
+        "- Gold earned 1g 0s 0c (quest 0g 30s 0c, loot 0g 50s 0c, not categorized 0g 20s 0c), "
+        "spent 0g 20s 0c (repair 0g 20s 0c), net +0g 80s 0c"
+    )
 
 
 def test_gold_split_at_midnight():

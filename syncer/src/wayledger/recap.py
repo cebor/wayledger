@@ -14,7 +14,7 @@ from typing import Any
 
 from wayledger import export
 from wayledger.stats import COARSE_MAP_IDS, compute
-from wayledger.summary import _duration, _money, _num, _table, _xp
+from wayledger.summary import _duration, _gold_line, _money, _num, _table, _xp
 
 
 class RecapError(Exception):
@@ -172,23 +172,6 @@ def _timeline(r: DayRecap) -> list[str]:
             continue
         lines.append(f"- {_clock(e['t'])} {text}")
     return lines
-
-
-def _signed_money(copper: int) -> str:
-    return ("-" if copper < 0 else "+") + _money(abs(copper))
-
-
-def _gold_line(t: dict[str, Any]) -> str:
-    earned, spent, quest = t["moneyEarned"], t["moneySpent"], t["questMoney"]
-    if earned is None or spent is None:
-        return f"- Gold earned: not logged (needs addon 0.3.0); quest rewards {_money(quest)}"
-    parts = f"quest rewards {_money(quest)}"
-    if earned >= quest:
-        parts += f", loot/sales/other {_money(earned - quest)}"
-    return (
-        f"- Gold earned {_money(earned)} ({parts}), spent {_money(spent)}, "
-        f"net {_signed_money(earned - spent)}"
-    )
 
 
 def _render_character(r: DayRecap) -> list[str]:

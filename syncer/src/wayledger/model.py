@@ -1,4 +1,4 @@
-"""Validation and normalization of ``WayledgerDB`` (data contract, schemaVersion 2 and 3).
+"""Validation and normalization of ``WayledgerDB`` (data contract, schemaVersion 2, 3 and 4).
 
 The input is untrusted (parsed SavedVariables). Validation is tolerant: a field with the wrong type is
 dropped and reported as a warning, a broken section or entry is dropped, and nothing raises for bad data.
@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-SCHEMA_VERSIONS = (2, 3)
+SCHEMA_VERSIONS = (2, 3, 4)
 
 type Checker = Callable[[Any, str, list[str]], Any]
 _DROP = object()  # returned by checkers for invalid values
@@ -316,6 +316,39 @@ EVENT_TYPES = {
     "death",
 }
 
+# Money categories (data contract, "Money categories"); unknown names are kept for forward compatibility.
+MONEY_CATEGORIES = (
+    "quest",
+    "loot",
+    "vendor",
+    "repair",
+    "training",
+    "flight",
+    "mail",
+    "auction",
+    "trade",
+    "other",
+)
+
+
+def _money_by(v: Any, where: str, warnings: list[str]) -> Any:
+    """``{ [category] = copper }``; bad keys and values are dropped with a warning."""
+    if v == {}:
+        return {}
+    if not isinstance(v, dict):
+        warnings.append(f"{where}: expected a table, got {type(v).__name__}")
+        return _DROP
+    out: dict[str, int] = {}
+    for key, value in v.items():
+        if not isinstance(key, str):
+            warnings.append(f"{where}: key {key!r} dropped")
+            continue
+        result = _int(value, f"{where}.{key}", warnings)
+        if result is not _DROP:
+            out[key] = result
+    return out
+
+
 _EVENT = record(
     {
         "t": _int,
@@ -330,6 +363,8 @@ _EVENT = record(
         "moneyReward": _int,
         "moneyEarned": _int,
         "moneySpent": _int,
+        "moneyIn": _money_by,
+        "moneyOut": _money_by,
         "fromSnapshot": list_of(_str),
     }
 )
@@ -434,7 +469,7 @@ def normalize(saved: dict[str, Any]) -> Database:
     version = db.get("schemaVersion")
     if version not in SCHEMA_VERSIONS:
         raise UnsupportedSchemaError(
-            f"schemaVersion {version!r} is not supported (expected 2 or 3); "
+            f"schemaVersion {version!r} is not supported (expected 2, 3 or 4); "
             "update the addon (wayledger deploy) and /reload"
         )
     warnings: list[str] = []

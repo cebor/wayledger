@@ -139,3 +139,22 @@ def test_money_counter_reset_is_skipped():
 def test_money_not_measured_without_counters():
     t = compute(events())["totals"]
     assert t["moneyEarned"] is None and t["moneySpent"] is None
+    assert t["moneyEarnedBy"] == {} and t["moneySpentBy"] == {}
+
+
+def test_money_categories():
+    ev = [
+        _money_event(0, "session_start", 0, 0, mapID=1411),
+        _money_event(
+            600, "progress", 500, 50, moneyIn={"loot": 400, "quest": 100}, moneyOut={"repair": 50}
+        ),
+        _money_event(1200, "session_end", 900, 50, moneyIn={"vendor": 400}),
+    ]
+    s = compute(ev)
+    by = {"loot": 400, "quest": 100, "vendor": 400}
+    assert s["totals"]["moneyEarnedBy"] == by
+    assert s["totals"]["moneySpentBy"] == {"repair": 50}
+    (zone,) = s["zones"]
+    assert zone["moneyEarnedBy"] == by and zone["moneySpentBy"] == {"repair": 50}
+    (session,) = s["sessions"]
+    assert session["moneyEarnedBy"] == by

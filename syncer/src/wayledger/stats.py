@@ -74,12 +74,21 @@ def _bucket() -> dict[str, Any]:
         "questsTurnedIn": 0,
         "moneyEarned": None,
         "moneySpent": None,
+        "moneyEarnedBy": {},
+        "moneySpentBy": {},
     }
 
 
-def _add_money(target: dict[str, Any], earned: int, spent: int) -> None:
+def _add_by(target: dict[str, int], source: dict[str, int]) -> None:
+    for key, copper in source.items():
+        target[key] = target.get(key, 0) + copper
+
+
+def _add_money(target: dict[str, Any], earned: int, spent: int, entry: dict[str, Any]) -> None:
     target["moneyEarned"] = (target["moneyEarned"] or 0) + earned
     target["moneySpent"] = (target["moneySpent"] or 0) + spent
+    _add_by(target["moneyEarnedBy"], entry.get("moneyIn", {}))
+    _add_by(target["moneySpentBy"], entry.get("moneyOut", {}))
 
 
 def _opt_sum(a: int | None, b: int | None) -> int | None:
@@ -115,6 +124,8 @@ def compute(
         "levelUps": 0,
         "moneyEarned": None,
         "moneySpent": None,
+        "moneyEarnedBy": {},
+        "moneySpentBy": {},
     }
     sessions: list[dict[str, Any]] = []
     # Last entry with level and xp. It carries over segment boundaries, so XP gained between two
@@ -137,6 +148,8 @@ def compute(
             "segments": 1,
             "moneyEarned": None,
             "moneySpent": None,
+            "moneyEarnedBy": {},
+            "moneySpentBy": {},
         }
         first_xp = next((e for e in entries if _has_xp(e)), None)
         last_xp = next((e for e in reversed(entries) if _has_xp(e)), None)
@@ -179,7 +192,7 @@ def compute(
                         if "level" in money_anchor:
                             targets.append(levels.setdefault(money_anchor["level"], _bucket()))
                         for t in targets:
-                            _add_money(t, earned, spent)
+                            _add_money(t, earned, spent, e)
                 money_anchor = e  # always re-anchor, also after a reset
             if "mapID" in e:
                 map_id = None if e["mapID"] in COARSE_MAP_IDS else e["mapID"]
@@ -212,6 +225,8 @@ def compute(
             last["segments"] += 1
             last["moneyEarned"] = _opt_sum(last["moneyEarned"], stat["moneyEarned"])
             last["moneySpent"] = _opt_sum(last["moneySpent"], stat["moneySpent"])
+            _add_by(last["moneyEarnedBy"], stat["moneyEarnedBy"])
+            _add_by(last["moneySpentBy"], stat["moneySpentBy"])
             last["activeTimeSec"] += stat["end"] - stat["start"]
         else:
             stat["activeTimeSec"] = stat["end"] - stat["start"]
