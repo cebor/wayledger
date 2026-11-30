@@ -122,6 +122,8 @@ uv run wayledger dashboard                # data/dashboard.html: charts over the
 uv run wayledger deploy [--dry-run]       # copy addon/Wayledger to Interface/AddOns/Wayledger
 ```
 In-game: `/reload`, `/dump <expr>`, `/console scriptErrors 1`, BugSack/BugGrabber.
+After every addon change that passes `luac5.1 -p` and `luacheck`, run `uv run wayledger deploy` without asking
+(the user wants this). Then tell the user whether `/reload` is enough.
 
 ## References (read-only, clone into `references/` as needed)
 - Blizzard UI source, branch `forever`: https://github.com/Gethe/wow-ui-source/tree/forever
