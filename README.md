@@ -127,8 +127,9 @@ The agent runs `wayledger sync` itself when it needs fresh data. It reads `data/
 | `uv run wayledger inspect [--json]` | Show what the SavedVariables contain; writes nothing |
 | `uv run wayledger deploy [--dry-run]` | Copy the addon (and `route.toml` as the route) into `Interface/AddOns/Wayledger/`; tells you if `/reload` is enough |
 
-In game: the minimap button opens the stats window (left-click) or a menu with status, snapshot and Reload UI
-(right-click; drag to move). `/wl status`, `/wl snapshot`, `/wl show` (stats window) and `/wl minimap` (show or hide
+In game: the minimap button opens the stats window (left-click) or a menu with status, snapshot, Reload UI and a
+position lock (right-click; drag to move). It is a standard LibDBIcon button, so minimap button collectors pick it up.
+`/wl status`, `/wl snapshot`, `/wl show` (stats window) and `/wl minimap` (show or hide
 the button) do the same from chat. `/wl route` (or the minimap menu) shows or hides the route tracker.
 
 ## Privacy and safety
@@ -173,5 +174,7 @@ Ideas, bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBU
 ## License
 
 [MIT](LICENSE). Wayledger takes ideas from other addons but copies no code from GPL projects
-(see [docs/decisions.md](docs/decisions.md)). World of Warcraft is a trademark of Blizzard Entertainment;
+(see [docs/decisions.md](docs/decisions.md)). The addon embeds LibStub, CallbackHandler-1.0, LibDataBroker-1.1 and
+LibDBIcon-1.0 unmodified; their licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and the MIT
+license does not cover them. World of Warcraft is a trademark of Blizzard Entertainment;
 this project is not affiliated with Blizzard.

@@ -13,7 +13,7 @@ two parts with a clear boundary between them:
 └──────────────────────────┘              └──────────────────────────┘      └──────────────┘
 ```
 
-Status: **Working pipeline.** Addon 0.6.0 writes data contract v4; the syncer validates it and exports `data/`.
+Status: **Working pipeline.** Addon 0.7.0 writes data contract v4; the syncer validates it and exports `data/`.
 If a change would cross one of the boundaries described here, clarify it with the user first.
 
 ## Using the character data
@@ -106,6 +106,9 @@ When the user asks about their character or leveling (e.g. "where should I level
 - **HammerLink is GPL-3.0.** We may adopt its ideas and API knowledge, but **we copy no code from it**.
 - MIT/zlib/public-domain code (e.g. Lodestar Guides, LibDeflate) may be used with attribution.
   Record what we adopted in `docs/decisions.md`.
+- Agreed exception (2026-12-01): the WoW libraries LibStub, CallbackHandler-1.0, LibDataBroker-1.1 and LibDBIcon-1.0
+  are embedded unmodified in `addon/Wayledger/Libs/` (see THIRD-PARTY-NOTICES.md); never edit them, update them only
+  as whole files from an upstream release.
 
 ## Privacy
 - Character data stays local. `data/`, `wayledger.toml` and any SavedVariables copies are gitignored, and that must not change.

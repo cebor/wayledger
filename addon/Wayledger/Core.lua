@@ -3,7 +3,7 @@
 local addonName, ns = ...
 ns.name = addonName
 ns.SCHEMA_VERSION = 4
-ns.ADDON_VERSION = "0.6.0"
+ns.ADDON_VERSION = "0.7.0"
 ns.HELP = "commands: /wl status, /wl snapshot, /wl show, /wl minimap, /wl route"
 
 local MAX_ERROR = 200

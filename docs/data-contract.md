@@ -3,7 +3,7 @@
 This document is the only source of truth for the format the addon writes and the syncer reads.
 Any change starts here and comes with a `schemaVersion` bump.
 
-Status: **schemaVersion 4 is agreed (2026-11-30) and written by addon 0.6.0.** schemaVersion 3 was written by addon
+Status: **schemaVersion 4 is agreed (2026-11-30) and written by addon 0.6.0 and later.** schemaVersion 3 was written by addon
 0.3.0–0.5.0 and is migrated on load (nothing to convert, see "Changes from schemaVersion 3"). schemaVersion 2 was
 written by addon 0.2.0–0.2.1 and is migrated on load (see "Changes from schemaVersion 2"). schemaVersion 1 was
 written by addon 0.1.0 and is migrated on load (see "Changes from schemaVersion 1"). schemaVersion 0 (probe) was
@@ -53,7 +53,7 @@ WayledgerDB = {
 }
 ```
 The addon also writes a second SavedVariable, `WayledgerSettings` (UI preferences, e.g.
-`minimap = { angle = 225, hidden = false }`), to the same file. It is not part of this contract; the syncer ignores it.
+`minimap = { minimapPos = 225, hide = false }`), to the same file. It is not part of this contract; the syncer ignores it.
 
 ### `snapshot`
 Each section is replaced as a whole when it is collected again. Sections carry their own `capturedAt`

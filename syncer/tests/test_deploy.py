@@ -53,11 +53,12 @@ def test_update_delete_and_ignore(source, wow):
     (target(wow) / "Probe.lua").write_text("-- old\n")
     (target(wow) / "readme.txt").write_text("keep me\n")
     (target(wow) / "media").mkdir()
+    (target(wow) / "media" / "x.blp").write_bytes(b"BLP")
 
     plan = plan_deploy(source, wow)
     assert plan.changed == ["Core.lua"]
     assert plan.delete == ["Probe.lua"]
-    assert plan.ignored == ["media", "readme.txt"]
+    assert plan.ignored == ["media/x.blp", "readme.txt"]
     apply_deploy(plan)
     assert (target(wow) / "Core.lua").read_text() == "-- core v2\n"
     assert not (target(wow) / "Probe.lua").exists()
@@ -91,10 +92,56 @@ def test_textures_ship_without_toc_entry(source, wow):
     assert not (target(wow) / "Logo.tga").exists()
 
 
-@pytest.mark.parametrize("line", ["../Evil.lua", "sub/Core.lua", "C:\\x.lua", "Core.xml", ".."])
+@pytest.mark.parametrize(
+    "line",
+    [
+        "../Evil.lua",
+        "Libs\\..\\Evil.lua",
+        "\\Core.lua",
+        "Libs\\\\Core.lua",
+        "C:\\x.lua",
+        "Core.xml",
+        "..",
+    ],
+)
 def test_toc_rejects_unsafe_names(line):
-    with pytest.raises(DeployError, match="plain"):
+    with pytest.raises(DeployError, match="relative"):
         toc_files(f"## Title: x\n{line}\n")
+
+
+def test_toc_accepts_subfolder_paths():
+    assert toc_files("## T: x\nLibs\\LibStub\\LibStub.lua\nLibs/A/B.lua\n") == [
+        "Libs/LibStub/LibStub.lua",
+        "Libs/A/B.lua",
+    ]
+
+
+def test_nested_files(source, wow):
+    (source / "Wayledger.toc").write_text(TOC + "Libs\\L\\L.lua\n")
+    (source / "Libs" / "L").mkdir(parents=True)
+    (source / "Libs" / "L" / "L.lua").write_text("-- lib\n")
+    apply_deploy(plan_deploy(source, wow))
+    assert (target(wow) / "Libs" / "L" / "L.lua").read_text() == "-- lib\n"
+
+    (source / "Wayledger.toc").write_text(TOC)
+    (source / "Libs" / "L" / "L.lua").unlink()
+    plan = plan_deploy(source, wow)
+    assert plan.delete == ["Libs/L/L.lua"]
+    apply_deploy(plan)
+    assert not (target(wow) / "Libs").exists()
+
+
+def test_symlinked_subfolder_is_refused(source, wow, tmp_path):
+    (source / "Wayledger.toc").write_text(TOC + "Libs\\L\\L.lua\n")
+    (source / "Libs" / "L").mkdir(parents=True)
+    (source / "Libs" / "L" / "L.lua").write_text("-- lib\n")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    target(wow).mkdir()
+    (target(wow) / "Libs").symlink_to(elsewhere, target_is_directory=True)
+    with pytest.raises(DeployError, match="symlink"):
+        plan_deploy(source, wow)
+    assert list(elsewhere.iterdir()) == []
 
 
 def test_toc_ignores_comments_and_metadata():

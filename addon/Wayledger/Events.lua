@@ -281,7 +281,7 @@ SlashCmdList.WAYLEDGER = function(msg)
     elseif cmd == "show" then
         ns.toggleWindow()
     elseif cmd == "minimap" then
-        ns.setMinimapButtonShown(WayledgerSettings.minimap.hidden)
+        ns.setMinimapButtonShown(WayledgerSettings.minimap.hide)
     elseif cmd == "route" then
         ns.toggleRouteTracker()
     else

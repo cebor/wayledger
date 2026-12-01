@@ -1,10 +1,14 @@
 -- Wayledger minimap button: left-click opens the stats window, right-click a menu, drag moves it around the minimap.
--- Its position lives in WayledgerSettings (UI preferences, not part of the data contract).
+-- The button is registered with the embedded LibDBIcon-1.0 (Libs/), so minimap button collectors treat it like any
+-- other. Its state lives in WayledgerSettings.minimap, which is LibDBIcon's db (minimapPos, hide, lock,
+-- showInCompartment): UI preferences, not part of the data contract.
 local _, ns = ...
 
-local DEFAULT_ANGLE = 225
+local LDB_NAME = "Wayledger"
+local ICON = "Interface\\AddOns\\Wayledger\\Logo"
+local DEFAULT_POS = 225
 
-local button
+local dbicon -- the LibDBIcon library once the button is registered
 
 function ns.initSettings()
     if type(WayledgerSettings) ~= "table" then
@@ -13,12 +17,23 @@ function ns.initSettings()
     if type(WayledgerSettings.minimap) ~= "table" then
         WayledgerSettings.minimap = {}
     end
+    -- Addon 0.4.0-0.6.0 stored angle/hidden for the own button; LibDBIcon uses minimapPos/hide.
     local m = WayledgerSettings.minimap
-    if type(m.angle) ~= "number" then
-        m.angle = DEFAULT_ANGLE
+    if m.minimapPos == nil and type(m.angle) == "number" then
+        m.minimapPos = m.angle % 360
     end
-    if type(m.hidden) ~= "boolean" then
-        m.hidden = false
+    if m.hide == nil and type(m.hidden) == "boolean" then
+        m.hide = m.hidden
+    end
+    m.angle, m.hidden = nil, nil
+    if type(m.minimapPos) ~= "number" then
+        m.minimapPos = DEFAULT_POS
+    end
+    if type(m.hide) ~= "boolean" then
+        m.hide = false
+    end
+    if m.lock ~= nil and m.lock ~= true then
+        m.lock = nil
     end
     if type(WayledgerSettings.route) ~= "table" then
         WayledgerSettings.route = {}
@@ -32,23 +47,18 @@ function ns.initSettings()
     end
 end
 
-local function place()
-    local rad = math.rad(WayledgerSettings.minimap.angle)
-    local r = Minimap:GetWidth() / 2 + 5
-    button:ClearAllPoints()
-    button:SetPoint("CENTER", Minimap, "CENTER", math.cos(rad) * r, math.sin(rad) * r)
-end
-
-local function onDragUpdate()
-    local cx, cy = ns.get("GetCursorPosition")
-    local mx, my = Minimap:GetCenter()
-    if type(cx) ~= "number" or type(cy) ~= "number" or not mx then
+local function toggleLock()
+    if not dbicon then
+        ns.print("minimap button not available.")
         return
     end
-    local scale = Minimap:GetEffectiveScale()
-    cx, cy = cx / scale, cy / scale
-    WayledgerSettings.minimap.angle = math.deg(math.atan2(cy - my, cx - mx))
-    place()
+    if WayledgerSettings.minimap.lock then
+        dbicon:Unlock(LDB_NAME)
+        ns.print("minimap button unlocked.")
+    else
+        dbicon:Lock(LDB_NAME)
+        ns.print("minimap button locked.")
+    end
 end
 
 local function openMenu(owner)
@@ -74,91 +84,68 @@ local function openMenu(owner)
         root:CreateButton("Hide minimap button", function()
             ns.setMinimapButtonShown(false)
         end)
+        root:CreateButton(
+            WayledgerSettings.minimap.lock and "Unlock minimap button" or "Lock minimap button",
+            toggleLock
+        )
     end)
     if not ok then
         ns.print(ns.HELP)
     end
 end
 
-local function onEnter(self)
-    if not GameTooltip then
-        return
-    end
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:AddLine("Wayledger")
-    GameTooltip:AddLine("Left-click: stats window", 1, 1, 1)
-    GameTooltip:AddLine("Right-click: menu", 1, 1, 1)
-    GameTooltip:AddLine("Drag: move", 1, 1, 1)
+local function onTooltipShow(tt)
+    tt:AddLine("Wayledger")
+    tt:AddLine("Left-click: stats window", 1, 1, 1)
+    tt:AddLine("Right-click: menu", 1, 1, 1)
+    tt:AddLine(WayledgerSettings.minimap.lock and "Position locked" or "Drag: move", 1, 1, 1)
     local size = ns.eventLogSize()
     if type(size) == "number" then
-        GameTooltip:AddLine(string.format("Event log: %d entries", size), 1, 1, 1)
+        tt:AddLine(string.format("Event log: %d entries", size), 1, 1, 1)
     end
-    GameTooltip:Show()
 end
 
-local function build()
-    local b = CreateFrame("Button", "WayledgerMinimapButton", Minimap)
-    b:SetSize(31, 31)
-    b:SetFrameStrata("MEDIUM")
-    b:SetFrameLevel(8)
-
-    local bg = b:CreateTexture(nil, "BACKGROUND")
-    bg:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
-    bg:SetSize(20, 20)
-    bg:SetPoint("TOPLEFT", 7, -5)
-    local icon = b:CreateTexture(nil, "ARTWORK")
-    icon:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
-    icon:SetSize(18, 18)
-    icon:SetPoint("TOPLEFT", 7, -6)
-    icon:SetTexCoord(0.05, 0.95, 0.05, 0.95)
-    local border = b:CreateTexture(nil, "OVERLAY")
-    border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
-    border:SetSize(53, 53)
-    border:SetPoint("TOPLEFT")
-    b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
-
-    b:RegisterForDrag("LeftButton")
-    b:SetScript("OnDragStart", function(self)
-        self:SetScript("OnUpdate", onDragUpdate)
-    end)
-    b:SetScript("OnDragStop", function(self)
-        self:SetScript("OnUpdate", nil)
-    end)
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b:SetScript("OnClick", function(self, mouseButton)
-        if mouseButton == "RightButton" then
-            openMenu(self)
-        else
-            ns.toggleWindow()
-        end
-    end)
-    b:SetScript("OnEnter", onEnter)
-    b:SetScript("OnLeave", function()
-        if GameTooltip then
-            GameTooltip:Hide()
-        end
-    end)
-
-    button = b
-    place()
-    b:SetShown(not WayledgerSettings.minimap.hidden)
+local function onClick(frame, mouseButton)
+    if mouseButton == "RightButton" then
+        openMenu(frame)
+    else
+        ns.toggleWindow()
+    end
 end
 
 function ns.createMinimapButton()
-    if button or not Minimap then
+    if dbicon then
         return
     end
-    local ok, err = pcall(build)
+    local ok, err = pcall(function()
+        local ldb = LibStub("LibDataBroker-1.1")
+        local icon = LibStub("LibDBIcon-1.0")
+        local obj = ldb:NewDataObject(LDB_NAME, {
+            type = "launcher",
+            label = "Wayledger",
+            icon = ICON,
+            OnClick = onClick,
+            OnTooltipShow = onTooltipShow,
+        })
+        icon:Register(LDB_NAME, obj, WayledgerSettings.minimap)
+        if icon:IsButtonCompartmentAvailable() then
+            icon:AddButtonToCompartment(LDB_NAME)
+        end
+        dbicon = icon
+    end)
     if not ok then
-        button = nil
         ns.print("minimap button not available: " .. ns.shorten(err))
     end
 end
 
 function ns.setMinimapButtonShown(shown)
-    WayledgerSettings.minimap.hidden = not shown
-    if button then
-        button:SetShown(shown)
+    WayledgerSettings.minimap.hide = not shown
+    if dbicon then
+        if shown then
+            dbicon:Show(LDB_NAME)
+        else
+            dbicon:Hide(LDB_NAME)
+        end
     end
     if shown then
         ns.print("minimap button shown.")

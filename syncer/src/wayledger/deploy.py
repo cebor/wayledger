@@ -1,8 +1,9 @@
 """Addon deploy: copies ``addon/Wayledger`` into the WoW client.
 
 This is the only code that writes to the WoW folder, and it writes only to
-``{wow_root}/Interface/AddOns/Wayledger/`` (see AGENTS.md). It ships the ``.toc`` and the files the
-``.toc`` lists, and removes ``.lua``/``.toc`` files there that the repo no longer has. Anything else in
+``{wow_root}/Interface/AddOns/Wayledger/`` (see AGENTS.md). It ships the ``.toc``, the files it
+lists (also in subfolders such as ``Libs\\...``) and the top-level textures (``.tga``), and removes
+managed files there (``.lua``/``.toc``/``.tga``) that the repo no longer has. Anything else in
 the target folder is left alone. A listed file may be replaced by generated content: ``Route.lua`` is
 rendered from ``route.toml`` (docs/route.md); the repo copy is an empty stub.
 """
@@ -10,6 +11,7 @@ rendered from ``route.toml`` (docs/route.md); the repo copy is an empty stub.
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -57,19 +59,32 @@ def _is_plain_name(name: str) -> bool:
 
 
 def toc_files(toc_text: str) -> list[str]:
-    """File names the .toc loads (non-empty lines that are not ``#`` comments or metadata)."""
+    """Paths the .toc loads (non-empty lines that are not ``#`` comments or metadata), POSIX-joined."""
     names = []
     for line in toc_text.splitlines():
-        name = line.strip()
-        if not name or name.startswith("#"):
+        entry = line.strip()
+        if not entry or entry.startswith("#"):
             continue
-        if not _is_plain_name(name) or not name.endswith(SHIPPED_SUFFIXES):
+        parts = re.split(r"[\\/]", entry)
+        if not all(_is_plain_name(p) for p in parts) or not parts[-1].endswith(SHIPPED_SUFFIXES):
             raise DeployError(
-                f"{TOC_NAME}: {name!r} is not a plain {'/'.join(SHIPPED_SUFFIXES)} file name"
+                f"{TOC_NAME}: {entry!r} is not a relative {'/'.join(SHIPPED_SUFFIXES)} file path"
             )
+        name = "/".join(parts)
         if name not in names:
             names.append(name)
     return names
+
+
+def _check_parents(target: Path, name: str) -> None:
+    """Refuses to write ``name`` through a symlinked or non-folder parent below ``target``."""
+    p = target
+    for part in name.split("/")[:-1]:
+        p = p / part
+        if p.is_symlink():
+            raise DeployError(f"{p} is a symlink; refusing to write through it")
+        if p.exists() and not p.is_dir():
+            raise DeployError(f"{p} exists and is not a folder")
 
 
 def addons_dir(wow_root: Path) -> Path:
@@ -117,6 +132,8 @@ def plan_deploy(
         source=source, target=target, create_target=not target.exists(), generated=generated
     )
     for name in shipped:
+        _check_parents(target, name)
+    for name in shipped:
         installed = target / name
         wanted = generated[name] if name in generated else (source / name).read_bytes()
         if not installed.exists():
@@ -127,18 +144,30 @@ def plan_deploy(
             plan.changed.append(name)
 
     if target.exists():
-        for entry in sorted(target.iterdir(), key=lambda p: p.name):
-            if entry.name in shipped:
+        found = []
+        for dirpath, dirnames, filenames in os.walk(target):
+            base = Path(dirpath).relative_to(target)
+            for d in dirnames:
+                if (Path(dirpath) / d).is_symlink():
+                    plan.ignored.append((base / d).as_posix())
+            for f in filenames:
+                found.append(((base / f).as_posix(), Path(dirpath) / f))
+        for name, entry in found:
+            if name in shipped:
                 continue
             if entry.is_file() and not entry.is_symlink() and entry.suffix in MANAGED_SUFFIXES:
-                plan.delete.append(entry.name)
+                plan.delete.append(name)
             else:
-                plan.ignored.append(entry.name)
+                plan.ignored.append(name)
+        plan.delete.sort()
+        plan.ignored.sort()
 
     plan.unlisted = sorted(
-        p.name
-        for p in source.iterdir()
-        if p.is_file() and p.suffix in SHIPPED_SUFFIXES and p.name not in shipped
+        name
+        for p in source.rglob("*")
+        if p.is_file()
+        and p.suffix in SHIPPED_SUFFIXES
+        and (name := p.relative_to(source).as_posix()) not in shipped
     )
     return plan
 
@@ -161,6 +190,11 @@ def apply_deploy(plan: DeployPlan) -> None:
         target.mkdir()
     for name in (*plan.new, *plan.changed):
         data = plan.generated[name] if name in plan.generated else (plan.source / name).read_bytes()
+        (target / name).parent.mkdir(parents=True, exist_ok=True)
         _write_atomic(target / name, data)
     for name in plan.delete:
         (target / name).unlink(missing_ok=True)
+        p = (target / name).parent
+        while p != target and not any(p.iterdir()):
+            p.rmdir()
+            p = p.parent
