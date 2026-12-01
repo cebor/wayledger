@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/logo.png" alt="Wayledger logo" width="96">
+<img src="docs/logo.svg" alt="Wayledger logo" width="112">
 
 # 📜 Wayledger
 
