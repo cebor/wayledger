@@ -21,14 +21,30 @@ JSON and Markdown. Then you open the repo in Claude Code and ask *"How should I 
 
 ## How it works
 
-```
-   in game                          on your machine                         you + an agent
-┌──────────────────┐  /reload   ┌────────────────────┐  wayledger sync  ┌──────────────────────┐
-│ Wayledger addon  │ ─────────▶ │ SavedVariables     │ ───────────────▶ │ data/                │ ──▶ "Plan my
-│ snapshots + log  │            │ Wayledger.lua      │  validate,       │  summary.md          │      next 3
-│ (no combat work) │            │ (WoW writes this)  │  merge, compute  │  character.json      │      levels"
-└──────────────────┘            └────────────────────┘                  │  events.json         │
-                                                                        └──────────────────────┘
+```mermaid
+flowchart LR
+    subgraph game ["In game"]
+        addon["`**Wayledger addon**
+        snapshot + event log
+        route tracker`"]
+    end
+    subgraph pc ["On your machine"]
+        sv[("`**SavedVariables**
+        Wayledger.lua`")]
+        sync["`**wayledger sync**
+        parse · validate · compute`"]
+        data[("`**data/**
+        summary.md
+        character.json
+        events.json`")]
+    end
+    subgraph you ["You + an agent"]
+        agent["`*Plan my next
+        3 levels*`"]
+    end
+    addon -- "/reload, logout, exit" --> sv
+    sv --> sync --> data -- reads --> agent
+    agent -. "route.toml → wayledger deploy" .-> addon
 ```
 
 1. **The addon** records your character: a live snapshot (level, XP, quest log, gear, talents, …) and an event log
@@ -37,6 +53,8 @@ JSON and Markdown. Then you open the repo in Claude Code and ask *"How should I 
 3. **`wayledger sync`** parses that file *without executing it*, validates it, archives the event history and
    writes `data/`.
 4. **An agent reads `data/`**: open the repo in Claude Code (or any agent that reads `AGENTS.md`) and ask away.
+5. **A route goes back** (dashed line): the agent writes `route.toml`, `wayledger deploy` ships it with the addon,
+   and the in-game route tracker checks the steps off.
 
 ## What you get
 
