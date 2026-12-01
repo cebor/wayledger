@@ -21,31 +21,9 @@ JSON and Markdown. Then you open the repo in Claude Code and ask *"How should I 
 
 ## How it works
 
-```mermaid
-flowchart LR
-    subgraph game ["In game"]
-        addon["`**Wayledger addon**
-        snapshot + event log
-        route tracker`"]
-    end
-    subgraph pc ["On your machine"]
-        sv[("`**SavedVariables**
-        Wayledger.lua`")]
-        sync["`**wayledger sync**
-        parse · validate · compute`"]
-        data[("`**data/**
-        summary.md
-        character.json
-        events.json`")]
-    end
-    subgraph you ["You + an agent"]
-        agent["`*Plan my next
-        3 levels*`"]
-    end
-    addon -- "/reload, logout, exit" --> sv
-    sv --> sync --> data -- reads --> agent
-    agent -. "route.toml → wayledger deploy" .-> addon
-```
+<p align="center">
+  <img src="docs/how-it-works.svg" alt="How Wayledger works: the addon writes SavedVariables, wayledger sync turns them into data/, your agent reads it and sends a route back through wayledger deploy" width="100%">
+</p>
 
 1. **The addon** records your character: a live snapshot (level, XP, quest log, gear, talents, …) and an event log
    (quests, zones, level-ups, deaths, a progress tick every 5 minutes).

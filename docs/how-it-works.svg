@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 380" width="1000" height="380" role="img" aria-labelledby="t d">
+  <title id="t">How Wayledger works</title>
+  <desc id="d">The Wayledger addon writes SavedVariables when WoW saves; wayledger sync turns them into data/ (summary.md, character.json, events.json), which your agent reads. The agent's route goes back through route.toml and wayledger deploy to the in-game route tracker.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#21180f"/><stop offset="1" stop-color="#0d0906"/></linearGradient>
+    <radialGradient id="vignette" cx=".5" cy=".42" r=".75"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7dc8b"/><stop offset=".5" stop-color="#b8872f"/><stop offset="1" stop-color="#e9c46a"/></linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2e2116"/><stop offset="1" stop-color="#16100a"/></linearGradient>
+    <radialGradient id="slot" cx=".5" cy=".4" r=".7"><stop offset="0" stop-color="#3d2c1b"/><stop offset="1" stop-color="#0c0805"/></radialGradient>
+    <linearGradient id="parch" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4e6c2"/><stop offset="1" stop-color="#d4b67a"/></linearGradient>
+    <linearGradient id="leather" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8c3a22"/><stop offset="1" stop-color="#4e1a0e"/></linearGradient>
+    <linearGradient id="quest" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff27a"/><stop offset=".6" stop-color="#ffd000"/><stop offset="1" stop-color="#e08a00"/></linearGradient>
+    <linearGradient id="fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c9a45a" stop-opacity="0"/><stop offset=".5" stop-color="#c9a45a"/><stop offset="1" stop-color="#c9a45a" stop-opacity="0"/></linearGradient>
+    <linearGradient id="fadeL" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c9a45a" stop-opacity="0"/><stop offset="1" stop-color="#c9a45a"/></linearGradient>
+    <linearGradient id="fadeR" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c9a45a"/><stop offset="1" stop-color="#c9a45a" stop-opacity="0"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000" flood-opacity=".7"/></filter>
+    <filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="1000" height="380"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <style>
+      text { text-anchor: middle; font-family: Georgia, 'Times New Roman', serif; }
+      .title { font-size: 16px; font-weight: bold; fill: #ffd100; paint-order: stroke; stroke: #000; stroke-width: 3px; stroke-linejoin: round; }
+      .body { font-size: 14px; fill: #e6d9b8; }
+      .mono { font-size: 13px; fill: #e6d9b8; font-family: Consolas, Menlo, 'DejaVu Sans Mono', monospace; }
+      .quote { font-size: 15px; font-style: italic; fill: #fff1c4; }
+      .zone { font-size: 12px; letter-spacing: 2.5px; fill: #c9a45a; font-weight: bold; }
+      .route { font-size: 14px; fill: #e6d9b8; }
+      .route-mono { font-family: Consolas, Menlo, 'DejaVu Sans Mono', monospace; font-size: 13px; fill: #ffd100; }
+    </style>
+  </defs>
+
+  <rect x="3" y="3" width="994" height="374" rx="16" fill="url(#bg)"/>
+  <rect x="3" y="3" width="994" height="374" rx="16" fill="url(#vignette)"/>
+  <rect x="3" y="3" width="994" height="374" rx="16" fill="none" stroke="url(#gold)" stroke-width="3"/>
+  <rect x="11" y="11" width="978" height="358" rx="11" fill="none" stroke="#5a4320"/>
+  <path d="M18 44 V18 H44" fill="none" stroke="url(#gold)" stroke-width="2.5"/><rect x="14.5" y="14.5" width="7" height="7" transform="rotate(45 18 18)" fill="#f3d27a" stroke="#5a3d12"/>
+  <path d="M982 44 V18 H956" fill="none" stroke="url(#gold)" stroke-width="2.5"/><rect x="978.5" y="14.5" width="7" height="7" transform="rotate(45 982 18)" fill="#f3d27a" stroke="#5a3d12"/>
+  <path d="M18 336 V362 H44" fill="none" stroke="url(#gold)" stroke-width="2.5"/><rect x="14.5" y="358.5" width="7" height="7" transform="rotate(45 18 362)" fill="#f3d27a" stroke="#5a3d12"/>
+  <path d="M982 336 V362 H956" fill="none" stroke="url(#gold)" stroke-width="2.5"/><rect x="978.5" y="358.5" width="7" height="7" transform="rotate(45 982 362)" fill="#f3d27a" stroke="#5a3d12"/>
+
+  <rect x="28" y="40" width="176" height="252" rx="10" fill="#fff3d6" fill-opacity=".035" stroke="#4a3820"/>
+  <path d="M44 56 H65.6" stroke="url(#fadeL)"/><path d="M166.4 56 H188" stroke="url(#fadeR)"/>
+  <text x="116.0" y="60" class="zone">IN GAME</text>
+  <rect x="220" y="40" width="560" height="252" rx="10" fill="#fff3d6" fill-opacity=".035" stroke="#4a3820"/>
+  <path d="M236 56 H408.0" stroke="url(#fadeL)"/><path d="M592.0 56 H764" stroke="url(#fadeR)"/>
+  <text x="500.0" y="60" class="zone">ON YOUR MACHINE</text>
+  <rect x="796" y="40" width="176" height="252" rx="10" fill="#fff3d6" fill-opacity=".035" stroke="#4a3820"/>
+  <path d="M812 56 H797.2" stroke="url(#fadeL)"/><path d="M970.8 56 H956" stroke="url(#fadeR)"/>
+  <text x="884.0" y="60" class="zone">YOU + AN AGENT</text>
+
+  <path d="M884.0 284 V318 Q884.0 332 870.0 332 H130.0 Q116.0 332 116.0 318 V294" fill="none" stroke="#c9a45a" stroke-width="2.5" stroke-dasharray="7 6" stroke-linecap="round"/>
+  <path d="M109.0 298 L116.0 287 L123.0 298 z" fill="#c9a45a" stroke="#7a5418" stroke-linejoin="round"/>
+  <circle cx="186" cy="332" r="3.2" fill="#f5e8c8"/><circle cx="278" cy="332" r="3.2" fill="#f5e8c8"/><circle cx="738" cy="332" r="3.2" fill="#f5e8c8"/><circle cx="830" cy="332" r="3.2" fill="#f5e8c8"/>
+  <rect x="295" y="316" width="410" height="32" rx="16" fill="#1a120b" stroke="url(#gold)" stroke-width="1.5"/>
+  <text x="500" y="337" class="route">your route: <tspan class="route-mono">route.toml</tspan>  →  <tspan class="route-mono">wayledger deploy</tspan>  →  tracker</text>
+
+  <g>
+    <path d="M195 118 H219" stroke="#f0c75e" stroke-width="3.5" stroke-linecap="round" filter="url(#glow)"/>
+    <path d="M216 110 L229 118 L216 126 z" fill="#f7d775" stroke="#6b4813" stroke-width="1.2" stroke-linejoin="round"/>
+  </g>
+  <g>
+    <path d="M387 118 H411" stroke="#f0c75e" stroke-width="3.5" stroke-linecap="round" filter="url(#glow)"/>
+    <path d="M408 110 L421 118 L408 126 z" fill="#f7d775" stroke="#6b4813" stroke-width="1.2" stroke-linejoin="round"/>
+  </g>
+  <g>
+    <path d="M579 118 H603" stroke="#f0c75e" stroke-width="3.5" stroke-linecap="round" filter="url(#glow)"/>
+    <path d="M600 110 L613 118 L600 126 z" fill="#f7d775" stroke="#6b4813" stroke-width="1.2" stroke-linejoin="round"/>
+  </g>
+  <g>
+    <path d="M771 118 H795" stroke="#f0c75e" stroke-width="3.5" stroke-linecap="round" filter="url(#glow)"/>
+    <path d="M792 110 L805 118 L792 126 z" fill="#f7d775" stroke="#6b4813" stroke-width="1.2" stroke-linejoin="round"/>
+  </g>
+
+  <g>
+    <rect x="40" y="72" width="152" height="206" rx="9" fill="url(#card)" stroke="url(#gold)" stroke-width="2" filter="url(#shadow)"/>
+    <rect x="45" y="77" width="142" height="196" rx="6" fill="none" stroke="#5a4320" stroke-opacity=".8"/>
+    <rect x="87.0" y="89" width="58" height="58" rx="7" fill="url(#slot)" stroke="url(#gold)" stroke-width="2.5"/>
+    <rect x="91.0" y="93" width="50" height="50" rx="4" fill="none" stroke="#000" stroke-opacity=".6"/>
+    <g transform="translate(94.0,96) scale(0.6875)">
+      <circle cx="32" cy="32" r="31" fill="#b08434"/>
+      <circle cx="32" cy="32" r="28" fill="#2c1e14"/>
+      <path d="M15 20 L23 45 L32 28 L41 45 L49 20" fill="none" stroke="#e8c25a" stroke-width="5" stroke-linejoin="round"/>
+      <g fill="#f5e8c8"><circle cx="15" cy="20" r="3.6"/><circle cx="23" cy="45" r="3.6"/><circle cx="32" cy="28" r="3.6"/><circle cx="41" cy="45" r="3.6"/></g>
+      <circle cx="49" cy="20" r="5.2" fill="#1e140c"/><circle cx="49" cy="20" r="4.4" fill="#5cd66c"/>
+    </g>
+    <text x="116.0" y="173" class="title">Wayledger addon</text>
+    <path d="M76.0 183 h80" stroke="url(#fade)" stroke-width="1.2"/>
+    <text x="116.0" y="200" class="body">snapshot + event log</text>
+    <text x="116.0" y="221" class="body">route tracker</text>
+  </g>
+  <g>
+    <rect x="232" y="72" width="152" height="206" rx="9" fill="url(#card)" stroke="url(#gold)" stroke-width="2" filter="url(#shadow)"/>
+    <rect x="237" y="77" width="142" height="196" rx="6" fill="none" stroke="#5a4320" stroke-opacity=".8"/>
+    <rect x="279.0" y="89" width="58" height="58" rx="7" fill="url(#slot)" stroke="url(#gold)" stroke-width="2.5"/>
+    <rect x="283.0" y="93" width="50" height="50" rx="4" fill="none" stroke="#000" stroke-opacity=".6"/>
+    <g>
+      <rect x="294.0" y="103" width="28" height="30" fill="url(#parch)"/>
+      <rect x="290.0" y="98" width="36" height="7" rx="3.5" fill="#c7a466" stroke="#6b4a22"/>
+      <rect x="290.0" y="131" width="36" height="7" rx="3.5" fill="#c7a466" stroke="#6b4a22"/>
+      <g stroke="#7a5a30" stroke-width="1.6" stroke-linecap="round">
+        <line x1="299.0" y1="112" x2="317.0" y2="112"/><line x1="299.0" y1="117" x2="315.0" y2="117"/>
+        <line x1="299.0" y1="122" x2="317.0" y2="122"/>
+      </g>
+      <circle cx="317.0" cy="128" r="5" fill="#a3261d" stroke="#5e130e"/>
+    </g>
+    <text x="308.0" y="173" class="title">SavedVariables</text>
+    <path d="M268.0 183 h80" stroke="url(#fade)" stroke-width="1.2"/>
+    <text x="308.0" y="200" class="mono">Wayledger.lua</text>
+    <text x="308.0" y="221" class="body">saved by WoW on</text>
+    <text x="308.0" y="242" class="body">/reload or logout</text>
+  </g>
+  <g>
+    <rect x="424" y="72" width="152" height="206" rx="9" fill="url(#card)" stroke="url(#gold)" stroke-width="2" filter="url(#shadow)"/>
+    <rect x="429" y="77" width="142" height="196" rx="6" fill="none" stroke="#5a4320" stroke-opacity=".8"/>
+    <rect x="471.0" y="89" width="58" height="58" rx="7" fill="url(#slot)" stroke="url(#gold)" stroke-width="2.5"/>
+    <rect x="475.0" y="93" width="50" height="50" rx="4" fill="none" stroke="#000" stroke-opacity=".6"/>
+    <g>
+      <polygon points="500.0,102.0 503.3,97.3 506.5,98.0 507.3,103.7 509.4,105.1 514.8,103.2 517.0,105.7 514.3,110.7 515.2,113.1 520.7,114.7 521.0,118.0 515.8,120.5 515.2,122.9 518.7,127.5 517.0,130.3 511.3,129.3 509.4,130.9 509.5,136.7 506.5,138.0 502.5,133.8 500.0,134.0 496.7,138.7 493.5,138.0 492.7,132.3 490.6,130.9 485.2,132.8 483.0,130.3 485.7,125.3 484.8,122.9 479.3,121.3 479.0,118.0 484.2,115.5 484.8,113.1 481.3,108.5 483.0,105.7 488.7,106.7 490.6,105.1 490.5,99.3 493.5,98.0 497.5,102.2" fill="url(#gold)" stroke="#5a3d12" stroke-width="1.2" stroke-linejoin="round"/>
+      <circle cx="500.0" cy="118" r="9" fill="#2a1d10" stroke="#5a3d12"/>
+      <path d="M495.5 115.5 a5 5 0 0 1 8.5 -1.5 M504.5 120.5 a5 5 0 0 1 -8.5 1.5" fill="none" stroke="#5cd66c" stroke-width="1.8" stroke-linecap="round"/>
+    </g>
+    <text x="500.0" y="173" class="title">wayledger sync</text>
+    <path d="M460.0 183 h80" stroke="url(#fade)" stroke-width="1.2"/>
+    <text x="500.0" y="200" class="body">parse · validate</text>
+    <text x="500.0" y="221" class="body">merge · compute</text>
+  </g>
+  <g>
+    <rect x="616" y="72" width="152" height="206" rx="9" fill="url(#card)" stroke="url(#gold)" stroke-width="2" filter="url(#shadow)"/>
+    <rect x="621" y="77" width="142" height="196" rx="6" fill="none" stroke="#5a4320" stroke-opacity=".8"/>
+    <rect x="663.0" y="89" width="58" height="58" rx="7" fill="url(#slot)" stroke="url(#gold)" stroke-width="2.5"/>
+    <rect x="667.0" y="93" width="50" height="50" rx="4" fill="none" stroke="#000" stroke-opacity=".6"/>
+    <g>
+      <rect x="679.0" y="100" width="28" height="36" rx="2" fill="#efe2c0"/>
+      <rect x="676.0" y="99" width="28" height="37" rx="3" fill="url(#leather)" stroke="#2a0f08"/>
+      <rect x="676.0" y="99" width="5" height="37" rx="2" fill="#4a1a0e"/>
+      <path d="M696.0 136 v8 l3 -3 l3 3 v-8" fill="#b3261e"/>
+      <g fill="url(#gold)"><path d="M704.0 99 h-6 l6 6 z"/><path d="M704.0 136 h-6 l6 -6 z"/></g>
+      <rect x="685.0" y="109" width="15" height="17" rx="1.5" fill="none" stroke="url(#gold)" stroke-width="1.4"/>
+      <path d="M688.0 114 l2.5 8 l2.5 -5 l2.5 5 l2.5 -8" fill="none" stroke="#e8c25a" stroke-width="1.4" stroke-linejoin="round"/>
+    </g>
+    <text x="692.0" y="173" class="title">data/</text>
+    <path d="M652.0 183 h80" stroke="url(#fade)" stroke-width="1.2"/>
+    <text x="692.0" y="200" class="mono">summary.md</text>
+    <text x="692.0" y="221" class="mono">character.json</text>
+    <text x="692.0" y="242" class="mono">events.json</text>
+  </g>
+  <g>
+    <rect x="808" y="72" width="152" height="206" rx="9" fill="url(#card)" stroke="url(#gold)" stroke-width="2" filter="url(#shadow)"/>
+    <rect x="813" y="77" width="142" height="196" rx="6" fill="none" stroke="#5a4320" stroke-opacity=".8"/>
+    <rect x="855.0" y="89" width="58" height="58" rx="7" fill="url(#slot)" stroke="url(#gold)" stroke-width="2.5"/>
+    <rect x="859.0" y="93" width="50" height="50" rx="4" fill="none" stroke="#000" stroke-opacity=".6"/>
+    <g stroke="#2b1a00" stroke-width="2.2" stroke-linejoin="round" fill="url(#quest)">
+      <path d="M877.0 97 h14 l-3.5 27 h-7 z"/>
+      <circle cx="884.0" cy="132" r="5.5"/>
+    </g>
+    <text x="884.0" y="173" class="title">Your agent</text>
+    <path d="M844.0 183 h80" stroke="url(#fade)" stroke-width="1.2"/>
+    <text x="884.0" y="200" class="quote">“Plan my next</text>
+    <text x="884.0" y="221" class="quote">3 levels”</text>
+  </g>
+</svg>
