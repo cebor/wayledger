@@ -77,6 +77,20 @@ def test_unlisted_source_file_is_not_deployed(source, wow):
     assert not (target(wow) / "Scratch.lua").exists()
 
 
+def test_textures_ship_without_toc_entry(source, wow):
+    (source / "Logo.tga").write_bytes(b"TGA")
+    (source / "Notes.png").write_bytes(b"PNG")
+    apply_deploy(plan_deploy(source, wow))
+    assert (target(wow) / "Logo.tga").read_bytes() == b"TGA"
+    assert not (target(wow) / "Notes.png").exists()
+
+    (source / "Logo.tga").unlink()
+    plan = plan_deploy(source, wow)
+    assert plan.delete == ["Logo.tga"]
+    apply_deploy(plan)
+    assert not (target(wow) / "Logo.tga").exists()
+
+
 @pytest.mark.parametrize("line", ["../Evil.lua", "sub/Core.lua", "C:\\x.lua", "Core.xml", ".."])
 def test_toc_rejects_unsafe_names(line):
     with pytest.raises(DeployError, match="plain"):
@@ -124,6 +138,9 @@ def test_cli_dry_run_changes_nothing(source, wow, tmp_path, capsys):
 
 def test_cli_deploy(source, wow, tmp_path, capsys):
     config = write_config(tmp_path, wow)
+    assert main(["deploy", "--config", str(config)]) == 0
+    assert "Restart the game" in capsys.readouterr().out
+    (source / "Core.lua").write_text("-- core v2\n")
     assert main(["deploy", "--config", str(config)]) == 0
     assert "/reload in game" in capsys.readouterr().out
     assert main(["deploy", "--config", str(config)]) == 0

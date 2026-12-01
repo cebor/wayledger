@@ -18,7 +18,8 @@ from wayledger.config import ADDON_NAME
 
 TOC_NAME = f"{ADDON_NAME}.toc"
 SHIPPED_SUFFIXES = (".lua",)  # file types the .toc may list
-MANAGED_SUFFIXES = (".lua", ".toc")  # file types deploy may delete in the target
+MEDIA_SUFFIXES = (".tga",)  # textures: shipped without a .toc entry
+MANAGED_SUFFIXES = (".lua", ".toc", *MEDIA_SUFFIXES)  # file types deploy may delete in the target
 
 
 class DeployError(Exception):
@@ -98,6 +99,11 @@ def plan_deploy(
     if not toc.is_file():
         raise DeployError(f"{toc} not found")
     shipped = [TOC_NAME, *toc_files(toc.read_text(encoding="utf-8-sig"))]
+    shipped += sorted(
+        p.name
+        for p in source.iterdir()
+        if p.suffix in MEDIA_SUFFIXES and p.is_file() and not p.is_symlink()
+    )
     for name in shipped:
         path = source / name
         if not path.is_file() or path.is_symlink():

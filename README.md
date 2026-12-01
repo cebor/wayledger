@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/logo.png" alt="Wayledger logo" width="96">
+
 # 📜 Wayledger
 
 **Your WoW Forever character, as data your AI can read.**

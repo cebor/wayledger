@@ -162,6 +162,8 @@ def format_plan(plan: deploy.DeployPlan, *, dry_run: bool) -> str:
         lines.append("Already up to date.")
     elif dry_run:
         lines.append("Dry run: nothing was changed.")
+    elif plan.create_target or plan.new:
+        lines.append("Done. Restart the game: WoW finds new files only on startup.")
     else:
         lines.append("Done. /reload in game to load it.")
     return "\n".join(lines)

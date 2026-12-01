@@ -1,6 +1,7 @@
 ## Interface: 16001
 ## Title: Wayledger
 ## Notes: Records character progress for local analysis.
+## IconTexture: Interface\AddOns\Wayledger\Logo
 ## Version: 0.6.0
 ## SavedVariables: WayledgerDB, WayledgerSettings
 ## X-License: MIT
