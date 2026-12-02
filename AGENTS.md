@@ -130,6 +130,7 @@ uv run wayledger sync                     # write data/ (format: docs/data-outpu
 uv run wayledger recap [--date YYYY-MM-DD]  # one day of play from data/ (writes nothing)
 uv run wayledger dashboard                # data/dashboard.html: charts over the full history
 uv run wayledger deploy [--dry-run]       # copy addon/Wayledger to Interface/AddOns/Wayledger
+glassbox start --addon addon/Wayledger   # visual test outside the game (see ../glassbox/AGENTS.md)
 ```
 In-game: `/reload`, `/dump <expr>`, `/console scriptErrors 1`, BugSack/BugGrabber.
 After every addon change that passes `luac5.1 -p` and `luacheck`, run `uv run wayledger deploy` without asking
